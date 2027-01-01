@@ -1,0 +1,13 @@
+title: Screenly
+description: Record a walkthrough on your Mac. Edit the transcript with local AI and export a finished video.
+url: https://tokenfunplus.github.io
+baseurl: /Screenly
+repository: tokenfunplus/Screenly
+theme: jekyll-theme-primer
+lang: en
+image: /assets/editor.png
+markdown: kramdown
+exclude:
+  - Gemfile
+  - Gemfile.lock
+  - vendor
