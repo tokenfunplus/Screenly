@@ -38,7 +38,7 @@ Read the [recording and editing guide](Documentation/Guide.md) for the timeline,
 
 ## Local AI with Cove
 
-The [Cove SDK](https://github.com/tokenfunplus/cove-sdk#desktop-apps) connects Screenly to a running Cove desktop app on the same Mac. Screenly does not bundle Cove or model weights.
+Screenly and [Cove](https://www.hicove.io/) are separate Mac apps from TokenFunPlus. [Download Cove](https://www.hicove.io/#download) if you want to run AI features on this Mac. The [Cove SDK](https://github.com/tokenfunplus/cove-sdk#desktop-apps) connects Screenly to a running Cove desktop app on the same Mac. Screenly does not bundle Cove or model weights.
 
 1. In Cove, check that **Settings → General → Desktop apps** is available. Install a transcription model and a local chat model under **On this Mac**.
 2. Create a desktop connection with **Audio transcription** enabled. Use **Connect Cove** in Screenly to enter the one-time code.
