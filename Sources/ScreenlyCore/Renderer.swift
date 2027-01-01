@@ -51,7 +51,7 @@ public enum Renderer {
 
     /// A single timeline serves both playback and export. Insert the whole asset so separate
     /// microphone and system recordings retain their original offsets across every cut.
-    private static func prepare(_ edit: Edit, options: DeliveryOptions) async throws -> Movie {
+    static func prepare(_ edit: Edit, options: DeliveryOptions) async throws -> Movie {
         let source = AVURLAsset(url: edit.source, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
         let kept = edit.playbackRanges
         guard !kept.isEmpty, let track = try await source.loadTracks(withMediaType: .video).first else {

@@ -6,6 +6,7 @@ public enum CanvasAspect: String, Codable, CaseIterable, Sendable {
     case portrait = "9:16"
     case square = "1:1"
     case classic = "4:3"
+    case vertical = "3:4"
 
     var ratio: Double? {
         switch self {
@@ -14,6 +15,7 @@ public enum CanvasAspect: String, Codable, CaseIterable, Sendable {
         case .portrait: 9.0 / 16
         case .square: 1
         case .classic: 4.0 / 3
+        case .vertical: 3.0 / 4
         }
     }
 }
@@ -62,6 +64,7 @@ public struct ZoomKeyframe: Codable, Equatable, Sendable {
     public var x: Double
     public var y: Double
     public var zoom: Double
+    public var directed: Bool?
 
     public init(time: Double, x: Double, y: Double, zoom: Double) {
         self.time = time
@@ -77,6 +80,8 @@ public struct PrivacyMask: Codable, Equatable, Sendable {
         case gaussian, solid
     }
 
+    /// Only detected regions move. Manual and legacy masks have no path.
+    public var path: [Position]?
     /// Existing masks default to opaque coverage, including projects saved before effect selection.
     public var effect: Effect?
     public var start: Double

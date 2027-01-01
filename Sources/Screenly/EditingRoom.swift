@@ -191,6 +191,7 @@ struct EditingRoom: View {
 
     @ViewBuilder private var captions: some View {
         Text(L("Captions")).font(.headline)
+        GlossaryEditor(editor: editor)
         if !cove.connected || studio.speechModel.isEmpty {
             helper(L("Pair with Cove and choose a transcription model to caption this recording."))
         } else {

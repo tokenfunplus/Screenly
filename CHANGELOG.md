@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.4.0](https://github.com/tokenfunplus/Screenly/releases/tag/v0.4.0)
+
+- Track detected text and faces across moving windows and scrolling pages. Keep hand-drawn masks fixed.
+- Review screen regions, caption text and the rendered audio mix before export, with optional local speech recognition through Cove.
+- Plan editable camera moves from clicks, focus and visual changes. Optionally ask Cove to choose actions, magnification and timing.
+- Save project terms, recognition variants and spoken forms for new Cove narration.
+- Compare a suggested speech cut with its uncut transition in a separate player.
+- Export a batch for YouTube, YouTube Shorts and Xiaohongshu with optional subtitle files and separate overview and detail views for wide recordings.
+
+**Compatibility.** Keep a copy of any project you plan to open in an older version. Earlier versions may show tracked masks at a fixed position and discard new edit settings when saving. Check each exported video before sharing.
+
 ## [0.3.0](https://github.com/tokenfunplus/Screenly/releases/tag/v0.3.0)
 
 - Record multiple takes with countdown, pause, retake, markers, annotations, optional camera video, separate audio and configurable capture settings.

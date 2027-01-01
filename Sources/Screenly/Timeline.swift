@@ -237,6 +237,7 @@ struct Timeline: View {
                     let lower = index > 0 ? points[index - 1].time + 0.01 : 0
                     let upper = index + 1 < points.count ? points[index + 1].time - 0.01 : duration
                     if lower < upper {
+                        points[index].directed = nil
                         points[index].time = max(lower, min(upper, source))
                         editor.project.edit.keyframes = points
                     }

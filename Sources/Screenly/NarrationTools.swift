@@ -21,6 +21,7 @@ struct NarrationTools: View {
     private var ocr: Bool { vision.isEmpty || useOCR }
     var body: some View {
         Label(L("Narration and translation"), systemImage: "waveform").font(.headline)
+        GlossaryEditor(editor: editor)
         Picker(L("Output language"), selection: $language) {
             Text(L("English")).tag(CoveSession.SpeechLanguage.english)
             Text(L("Chinese")).tag(CoveSession.SpeechLanguage.chinese)
@@ -116,7 +117,7 @@ struct NarrationTools: View {
             next.semantic = nil
             next.removePauses = false
             next.edit.voiceovers = nil
-            next.edit.captions = captions
+            next.edit.captions = next.corrected(captions)
             next.edit.style.showCaptions = true
             editor.project = next
             editor.tab = 1

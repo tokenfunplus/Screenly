@@ -39,6 +39,10 @@ struct PrivacyTools: View {
                 editor.seek(start + min(0.08, (end - start) / 2))
             } label: {
                 HStack(spacing: 6) {
+                    if mask.path != nil {
+                        Image(systemName: "point.topleft.down.to.point.bottomright.curvepath")
+                            .accessibilityLabel(L("Tracked mask"))
+                    }
                     Rectangle().strokeBorder(Color.muted).frame(width: 24, height: 16)
                         .overlay(alignment: .topLeading) {
                             Rectangle().frame(width: max(2, mask.width * 24), height: max(2, mask.height * 16))

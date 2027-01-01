@@ -29,6 +29,7 @@ final class Editor: ObservableObject {
     @Published private(set) var time = 0.0
     @Published private(set) var playing = false
     @Published var tab = 0
+    @Published var privacyTerms = ""
     @Published var selection: TimeSpan?
     @Published private(set) var versions = [ProjectVersion]()
     @Published private(set) var copying = false

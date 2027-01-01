@@ -144,6 +144,7 @@ struct ExportPanel: View {
     @ObservedObject var editor: Editor
     @State private var format = "mp4"
     @State private var options = DeliveryOptions()
+    @State private var batch = false
 
     var blocked: Bool {
         (format == "gif" && editor.duration > Renderer.gifLimit)
@@ -214,6 +215,14 @@ struct ExportPanel: View {
                         ))
                 }
             }.fixedSize(horizontal: false, vertical: true).foregroundStyle(blocked ? .orange : Color.muted)
+            HStack {
+                Button(L("Export for platforms")) { batch = true }.disabled(editor.loadingAudio)
+                    .sheet(isPresented: $batch) {
+                        PlatformDelivery(studio: studio, edit: editor.edit, options: options)
+                    }
+                Spacer()
+                PrivacyReviewButton(studio: studio, editor: editor)
+            }
             if !studio.deliveries.isEmpty {
                 Divider()
                 HStack {
