@@ -32,7 +32,7 @@ notarize() {
 
 bash Scripts/package.sh
 lipo "$app/Contents/MacOS/Screenly" -verify_arch arm64
-codesign --verify --strict -R 'anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13] exists' "$app"
+codesign --verify --strict -R '=anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13] exists' "$app"
 ditto -c -k --keepParent "$app" "$stage/Screenly.zip"
 notarize "$stage/Screenly.zip" "$app"
 spctl --assess --type execute "$app"
