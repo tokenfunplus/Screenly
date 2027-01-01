@@ -9,11 +9,11 @@ struct ScreenlyApp: App {
     var body: some Scene {
         Window("Screenly", id: "studio") {
             Workspace(studio: delegate.studio)
-                .frame(minWidth: 950, minHeight: 640)
+                .frame(minWidth: 1050, minHeight: 720)
                 .preferredColorScheme(.dark)
         }
         .windowStyle(.hiddenTitleBar)
-        .defaultSize(width: 1120, height: 728)
+        .defaultSize(width: 1216, height: 784)
         .commands {
             CommandGroup(replacing: .newItem) {
                 FileCommands(studio: delegate.studio)
@@ -32,7 +32,7 @@ struct FileCommands: View {
         Button(strings.string("Open Movie…")) { studio.chooseVideo() }
             .keyboardShortcut("o").disabled(!studio.canNavigate)
         Button(strings.string("Stop Recording")) { studio.stopRecording() }
-            .keyboardShortcut(".", modifiers: [.command, .shift]).disabled(studio.phase != .recording)
+            .keyboardShortcut(".", modifiers: [.command, .shift]).disabled(!studio.recordingActive)
         Button(strings.string("Export…")) { studio.present(.export) }
             .keyboardShortcut("e").disabled(!studio.canNavigate || studio.editor == nil)
     }
@@ -44,6 +44,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
+        studio.updateRecordingShortcuts()
         NSApp.activate(ignoringOtherApps: true)
     }
 
@@ -58,10 +59,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        if studio.phase == .recording {
+        if studio.recordingActive {
             studio.stopRecording()
             return .terminateCancel
         }
+        studio.cancelCountIn()
         guard studio.phase == .idle else { return .terminateCancel }
         if studio.running {
             studio.cancel()

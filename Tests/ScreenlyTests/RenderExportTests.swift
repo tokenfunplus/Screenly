@@ -9,7 +9,7 @@ final class RenderExportTests: XCTestCase {
     private let bounds = CGRect(x: 0, y: 0, width: 320, height: 180)
 
     /// Three solid frames and a synthetic tone. No display, microphone, or external tools.
-    private func writeSource(to source: URL, using context: CIContext) async throws {
+    func writeSource(to source: URL, using context: CIContext) async throws {
         let writer = try AVAssetWriter(outputURL: source, fileType: .mov)
         let video = AVAssetWriterInput(
             mediaType: .video,

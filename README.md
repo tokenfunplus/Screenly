@@ -14,6 +14,14 @@
 
 Screenly is built for walkthroughs, tutorials and product demos. Record a single take, correct yourself as you go and remove the lines you no longer need. The original movie stays intact. Recording, manual editing and export work independently of Cove.
 
+## New in Screenly 0.3.0
+
+Screenly 0.3.0 adds reversible retakes, camera and microphone controls, a multitrack timeline, word editing, six automatic editing approaches, local narration, privacy masks and queued exports. Select a mask to switch between strong Gaussian blur and solid coverage.
+
+- [Record a demonstration](Documentation/Recording.md) with markers, camera, annotations and separate audio tracks.
+- [Edit the transcript and add narration](Documentation/Studio.md) with reviewed Cove suggestions, translation and original voice replacement.
+- [Frame, mix and export](Documentation/Rendering.md) with zoom keyframes, reusable styles, speed changes, H.264 or HEVC.
+
 ## Installation
 
 The downloadable app requires **macOS 15 or later on Apple silicon**.
@@ -41,15 +49,15 @@ Read the [recording and editing guide](Documentation/Guide.md) for the timeline,
 Screenly and [Cove](https://www.hicove.io/) are separate Mac apps from TokenFunPlus. [Download Cove](https://www.hicove.io/#download) if you want to run AI features on this Mac. The [Cove SDK](https://github.com/tokenfunplus/cove-sdk#desktop-apps) connects Screenly to a running Cove desktop app on the same Mac. Screenly does not bundle Cove or model weights.
 
 1. In Cove, check that **Settings → General → Desktop apps** is available. Install a transcription model and a local chat model under **On this Mac**.
-2. Create a desktop connection with **Audio transcription** enabled. Use **Connect Cove** in Screenly to enter the one-time code.
+2. Create a desktop connection with **Audio transcription** enabled. For voice synthesis, image understanding or word timing, choose a Cove build with the corresponding Desktop apps permissions and select them before creating the code. Use **Connect Cove** in Screenly to enter the one-time code.
 3. Select the models, generate captions and review the suggested cuts. The spoken language setting is independent of the interface language.
 
-**Editing precision.** AI Cut works on complete caption lines. Timing is approximate. A correction within a single retained line needs manual review. Regenerating captions clears previous speech cuts. See [how AI edits work](Documentation/Guide.md#use-cove).
+**Editing precision.** AI Cut works on complete caption lines. Studio also supports individual word edits. Plain-text timing is approximate. Regeneration retains only matching speech decisions in Studio. See [how AI edits work](Documentation/Guide.md#use-cove).
 
 ## Privacy and storage
 
 - Original recordings go to `~/Movies/Screenly`. Project files under `~/Library/Application Support/Screenly/Projects` contain unencrypted paths, edits, pointer data, captions and notes.
-- Screenly sends requested audio clips and transcript prompts to the local Cove service. It does not send video frames to Cove. Transcription includes the original audio from trimmed sections.
+- The original audio, including trimmed sections, can be transcribed by Cove on this Mac. Requested Studio features can also send text, narration lines, OCR labels or sampled source frames to local Cove models. Redactions affect the rendered movie. They leave the source intact.
 - System audio can include sounds outside a selected region. Check the audio and captions before sharing. Removing the app leaves local files in place.
 
 See [local data](Documentation/Guide.md#local-data) and the [security policy](SECURITY.md).

@@ -73,6 +73,7 @@ private struct WindowReader: NSViewRepresentable {
 
 struct Workspace: View {
     @ObservedObject var studio: Studio
+    @State private var library = false
     @State private var targeted = false
     @AppStorage("interfaceLanguage") private var language = "system"
 
@@ -84,7 +85,7 @@ struct Workspace: View {
                 if studio.phase != .idle {
                     recording
                 } else if let editor = studio.editor {
-                    EditingRoom(studio: studio, editor: editor, cove: studio.cove)
+                    EditingRoom(studio: studio, editor: editor, cove: studio.cove).id(ObjectIdentifier(editor))
                 } else {
                     RecorderView(studio: studio)
                 }
@@ -109,6 +110,9 @@ struct Workspace: View {
             return true
         } isTargeted: {
             targeted = $0
+        }
+        .sheet(isPresented: $library) {
+            ProjectLibrary(studio: studio).preferredColorScheme(.dark).tint(.highlight)
         }
         .sheet(item: $studio.panel) { choice in
             Group {
@@ -138,6 +142,11 @@ struct Workspace: View {
             }
             Spacer()
             if studio.phase == .idle {
+                Button {
+                    library = true
+                } label: {
+                    Image(systemName: "rectangle.stack").accessibilityLabel(L("Project library"))
+                }.buttonStyle(CapsuleButton()).help(L("Project library"))
                 Menu {
                     Picker(L("Language"), selection: $language) {
                         ForEach(InterfaceLanguage.allCases, id: \.rawValue) { option in
@@ -179,25 +188,7 @@ struct Workspace: View {
     }
 
     private var recording: some View {
-        VStack(spacing: 24) {
-            if studio.phase == .recording {
-                Circle().fill(Color.record).frame(width: 23)
-                TimelineView(.periodic(from: studio.started, by: 1)) { stamp in
-                    Text(clockText(stamp.date.timeIntervalSince(studio.started)))
-                        .font(.system(size: 58, weight: .medium, design: .rounded)).monospacedDigit()
-                }
-                Text(studio.selection?.name ?? L("Recording")).foregroundStyle(.secondary)
-                Button {
-                    studio.stopRecording()
-                } label: {
-                    Label(L("Stop recording"), systemImage: "stop.fill")
-                }
-                .buttonStyle(CapsuleButton(fill: .record))
-            } else {
-                ProgressView()
-                Text(studio.phase == .preparing ? L("Starting recording…") : L("Finishing recording…"))
-            }
-        }.frame(maxWidth: .infinity, maxHeight: .infinity)
+        RecordingControls(studio: studio)
     }
 }
 

@@ -1,2 +1,3 @@
 "NSMicrophoneUsageDescription" = "Screenly adds your voice to a recording when you turn on the microphone.";
 "NSScreenCaptureUsageDescription" = "Screenly records the display, window or area you choose and optionally includes system audio.";
+"NSCameraUsageDescription" = "Screenly captures the camera for picture in picture when you enable Camera.";

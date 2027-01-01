@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 public enum Renderer {
     public static let gifLimit: Double = 30
 
-    private struct Movie {
+    struct Movie {
         let asset: AVMutableComposition
         let video: AVMutableVideoComposition
         let mix: AVAudioMix?
@@ -13,7 +13,7 @@ public enum Renderer {
 
     @MainActor
     public static func playerItem(for edit: Edit) async throws -> AVPlayerItem {
-        let movie = try await prepare(edit)
+        let movie = try await prepare(edit, options: previewOptions(edit))
         let player = AVPlayerItem(asset: movie.asset)
         player.videoComposition = movie.video
         player.audioMix = movie.mix
@@ -22,19 +22,24 @@ public enum Renderer {
 
     /// The destination must be a new file. Incomplete exports are discarded.
     public static func export(
-        _ edit: Edit, to url: URL, progress: @escaping @Sendable (Double) -> Void
+        _ edit: Edit, to url: URL, options: DeliveryOptions = .init(), progress: @escaping @Sendable (Double) -> Void
     ) async throws {
         let ext = url.pathExtension.lowercased()
         guard ext == "gif" || ext == "mp4" else { throw RenderError.unsupported }
         guard ext != "gif" || edit.outputDuration <= gifLimit else { throw RenderError.gifLength }
         guard !FileManager.default.fileExists(atPath: url.path) else { throw CocoaError(.fileWriteFileExists) }
         try Task.checkCancellation()
-        let movie = try await prepare(edit, maxDimension: ext == "gif" ? 720 : 3840)
+        let movie = try await prepare(
+            edit, options: ext == "gif" ? DeliveryOptions(longEdge: 720, frameRate: 10) : options)
         do {
             if ext == "gif" {
                 try await exportGIF(movie, to: url, progress: progress)
             } else {
-                try await exportMP4(movie, to: url, progress: progress)
+                if options.megabits > 0 {
+                    try await encodeMP4(movie, to: url, options: options, progress: progress)
+                } else {
+                    try await exportMP4(movie, to: url, options: options, progress: progress)
+                }
             }
             try Task.checkCancellation()
             progress(1)
@@ -46,16 +51,17 @@ public enum Renderer {
 
     /// A single timeline serves both playback and export. Insert the whole asset so separate
     /// microphone and system recordings retain their original offsets across every cut.
-    private static func prepare(_ edit: Edit, maxDimension: CGFloat = 3840) async throws -> Movie {
-        let source = AVURLAsset(url: edit.source)
-        let kept = edit.kept
+    private static func prepare(_ edit: Edit, options: DeliveryOptions) async throws -> Movie {
+        let source = AVURLAsset(url: edit.source, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
+        let kept = edit.playbackRanges
         guard !kept.isEmpty, let track = try await source.loadTracks(withMediaType: .video).first else {
             throw RenderError.noVideo
         }
         let timeline = AVMutableComposition()
-        var cursor = CMTime.zero
         let end = try await source.load(.duration)
-        for span in kept {
+        for segment in kept {
+            let span = segment.span
+            let cursor = mediaTime(segment.outputStart)
             try Task.checkCancellation()
             let range = CMTimeRange(
                 start: CMTime(seconds: span.start, preferredTimescale: 60_000),
@@ -63,45 +69,117 @@ public enum Renderer {
             )
             guard range.duration > .zero else { continue }
             try await timeline.insertTimeRange(range, of: source, at: cursor)
-            cursor = cursor + range.duration
+            let length = mediaTime(segment.outputEnd) - cursor
+            if length != range.duration {
+                timeline.scaleTimeRange(CMTimeRange(start: cursor, duration: range.duration), toDuration: length)
+            }
         }
         guard let videoTrack = timeline.tracks(withMediaType: .video).first else { throw RenderError.noVideo }
         videoTrack.preferredTransform = try await track.load(.preferredTransform)
-        let audioTracks = timeline.tracks(withMediaType: .audio)
-        var mix: AVMutableAudioMix?
-        if audioTracks.count > 1 {
-            mix = AVMutableAudioMix()
-            mix?.inputParameters = audioTracks.map { track in
-                let input = AVMutableAudioMixInputParameters(track: track)
-                input.setVolume(1 / Float(audioTracks.count).squareRoot(), at: .zero)
-                return input
+        // Whole-asset insertion can report the padded audio duration for the video
+        // composition track. Use the original video range to locate the last real frame.
+        let videoEnd = try await track.load(.timeRange).end.seconds
+        let tail = kept.last.flatMap { videoTail(last: $0, videoEnd: videoEnd) }
+        if let tail {
+            let reported = videoTrack.timeRange.end
+            if reported > tail.range.end {
+                videoTrack.removeTimeRange(CMTimeRange(start: tail.range.end, end: reported))
+            }
+            videoTrack.scaleTimeRange(tail.range, toDuration: tail.length)
+        }
+        let mix = try await RenderAudio.install(edit: edit, on: timeline)
+        if let camera = edit.capture?.camera {
+            guard camera.isFileURL else { throw RenderError.camera }
+            let asset = AVURLAsset(url: camera)
+            if FileManager.default.fileExists(atPath: camera.path) {
+                guard let sourceCamera = try await asset.loadTracks(withMediaType: .video).first,
+                    let target = timeline.addMutableTrack(
+                        withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid)
+                else { throw RenderError.camera }
+                target.preferredTransform = try await sourceCamera.load(.preferredTransform)
+                let cameraRange = try await sourceCamera.load(.timeRange)
+                for segment in kept {
+                    let span = segment.span
+                    let range = CMTimeRange(start: mediaTime(span.start), end: mediaTime(span.end))
+                    let valid = range.intersection(cameraRange)
+                    if !valid.isEmpty, valid.isValid {
+                        let offset = mediaTime(segment.output(at: valid.start.seconds))
+                        let length = mediaTime(segment.output(at: valid.end.seconds)) - offset
+                        try target.insertTimeRange(valid, of: sourceCamera, at: offset)
+                        if length != valid.duration {
+                            target.scaleTimeRange(
+                                CMTimeRange(start: offset, duration: valid.duration), toDuration: length)
+                        }
+                    }
+                }
+            } else if edit.style.showCamera != false {
+                throw RenderError.camera
             }
         }
-        let scene = RenderScene(edit)
-        let effects = try await AVMutableVideoComposition.videoComposition(
-            with: timeline,
-            applyingCIFiltersWithHandler: { request in
-                let frame = scene.frame(
-                    request.sourceImage, size: request.renderSize,
-                    time: request.compositionTime.seconds)
-                request.finish(with: frame, context: nil)
-            }
-        )
-        let size = effects.renderSize
-        guard size.width > 0, size.height > 0 else { throw RenderError.noVideo }
-        let ratio = min(1, maxDimension / max(size.width, size.height))
-        func even(_ edge: CGFloat) -> CGFloat { max(2, (edge * ratio / 2).rounded() * 2) }
-        effects.renderSize = CGSize(width: even(size.width), height: even(size.height))
-        // A stationary display can have very sparse frames. Effects still need a steady clock.
+        let video = try await videoInstructions(timeline, edit: edit, options: options, tail: tail)
+        return Movie(asset: timeline, video: video, mix: mix)
+    }
+
+    typealias VideoTail = (range: CMTimeRange, length: CMTime)
+
+    /// Extend only a short visual tail to cover encoder padding. Leave the audio
+    /// clock and all previous cuts in place, including a retimed final section.
+    static func videoTail(last: PlaybackRange, videoEnd: Double) -> VideoTail? {
+        let padding = last.span.end - videoEnd
+        guard videoEnd > last.span.start, padding > 0, padding <= 0.1 else { return nil }
+        let end = mediaTime(last.output(at: videoEnd))
+        let target = mediaTime(last.outputEnd)
+        let start = max(mediaTime(last.outputStart), end - mediaTime(0.08))
+        guard start < end, end < target else { return nil }
+        return (CMTimeRange(start: start, end: end), target - start)
+    }
+
+    static func mediaTime(_ seconds: Double) -> CMTime {
+        CMTime(seconds: seconds, preferredTimescale: 60_000)
+    }
+
+    private static func previewOptions(_ edit: Edit) -> DeliveryOptions {
+        DeliveryOptions(longEdge: 1920, frameRate: edit.capture?.fps == 60 ? 60 : 30)
+    }
+
+    /// Style changes do not replace AVPlayerItem, reread audio or rebuild the composition.
+    @MainActor public static func updateVideo(_ item: AVPlayerItem, edit: Edit) async throws {
+        guard let timeline = item.asset as? AVComposition else { throw RenderError.noVideo }
+        let previous = item.videoComposition?.instructions.first as? FrameInstruction
+        let instructions = try await videoInstructions(
+            timeline, edit: edit, options: previewOptions(edit), tail: previous?.scene.videoTail)
+        try Task.checkCancellation()
+        item.videoComposition = instructions
+    }
+
+    private static func videoInstructions(
+        _ timeline: AVComposition, edit: Edit, options: DeliveryOptions, tail: VideoTail?
+    ) async throws -> AVMutableVideoComposition {
+        let tracks = timeline.tracks(withMediaType: .video)
+        guard let screen = tracks.first else { throw RenderError.noVideo }
+        let camera = edit.capture?.camera == nil || edit.style.showCamera == false ? nil : tracks.dropFirst().last
+        if edit.capture?.camera != nil, edit.style.showCamera != false, camera == nil { throw RenderError.camera }
+        let size = try await screen.load(.naturalSize)
+        let display = CGRect(origin: .zero, size: size).applying(screen.preferredTransform).standardized.size
+        guard display.width > 0, display.height > 0 else { throw RenderError.noVideo }
+        let effects = AVMutableVideoComposition()
+        let duration = try await timeline.load(.duration)
+        effects.instructions = [
+            FrameInstruction(
+                scene: RenderScene(edit, videoTail: tail), duration: duration, screen: screen, camera: camera)
+        ]
+        effects.customVideoCompositorClass = RenderCompositor.self
+        effects.renderSize = options.renderSize(original: display, aspect: edit.style.aspect)
         effects.sourceTrackIDForFrameTiming = kCMPersistentTrackID_Invalid
-        effects.frameDuration = CMTime(value: 1, timescale: 30)
-        return Movie(asset: timeline, video: effects, mix: mix)
+        effects.frameDuration = CMTime(value: 1, timescale: CMTimeScale(max(1, min(60, options.frameRate))))
+        return effects
     }
 
     private static func exportMP4(
-        _ movie: Movie, to url: URL, progress: @escaping @Sendable (Double) -> Void
+        _ movie: Movie, to url: URL, options: DeliveryOptions, progress: @escaping @Sendable (Double) -> Void
     ) async throws {
-        guard let session = AVAssetExportSession(asset: movie.asset, presetName: AVAssetExportPresetHighestQuality),
+        let preset = options.codec == .hevc ? AVAssetExportPresetHEVCHighestQuality : AVAssetExportPresetHighestQuality
+        guard let session = AVAssetExportSession(asset: movie.asset, presetName: preset),
             session.supportedFileTypes.contains(.mp4)
         else { throw RenderError.unsupported }
         session.videoComposition = movie.video
@@ -147,11 +225,13 @@ public enum Renderer {
     }
 }
 
-private enum RenderError: LocalizedError {
-    case noVideo, unsupported, gifLength, gif
+enum RenderError: LocalizedError {
+    case noVideo, unsupported, gifLength, gif, camera, voice
 
     var errorDescription: String? {
         switch self {
+        case .camera: "The camera movie is missing. Restore it or hide the camera."
+        case .voice: "A narration clip is missing or invalid. Restore or remove it."
         case .noVideo: "No playable video remains. Check the source movie and your cuts."
         case .unsupported: "This movie cannot be exported in the selected format."
         case .gifLength: "GIFs can be up to 30 seconds. Shorten the edit or export an MP4."

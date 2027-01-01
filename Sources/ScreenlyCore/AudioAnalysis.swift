@@ -13,13 +13,20 @@ enum AudioIssue: LocalizedError {
     }
 }
 
-public struct AudioAnalysis: Sendable {
+public struct AudioAnalysis: Sendable, Codable {
     public let waveform: [Double]
     public let silences: [TimeSpan]
 
     /// Estimate volume in short windows, then leave room on both sides of speech.
     /// Fully silent screencasts and videos without audio should stay intact.
     public static func analyze(url: URL) async throws -> AudioAnalysis {
+        let cache = try? TranscriptCache.directory(for: url).appendingPathComponent("Waveforms")
+            .appendingPathComponent(Project.file(for: url).lastPathComponent)
+        if let cache, let data = try? Data(contentsOf: cache),
+            let prior = try? JSONDecoder().decode(AudioAnalysis.self, from: data)
+        {
+            return prior
+        }
         guard let input = try await AudioReader(url: url) else {
             return AudioAnalysis(waveform: [], silences: [])
         }
@@ -43,7 +50,13 @@ public struct AudioAnalysis: Sendable {
             silences.append(TimeSpan(start: lastSound + 0.2, end: input.duration))
         }
         let peak = max(0.001, bins.max() ?? 0)
-        return AudioAnalysis(waveform: hasSamples ? bins.map { sqrt($0 / peak) } : [], silences: silences)
+        let analysis = AudioAnalysis(waveform: hasSamples ? bins.map { sqrt($0 / peak) } : [], silences: silences)
+        if let cache, let data = try? JSONEncoder().encode(analysis) {
+            try? FileManager.default.createDirectory(
+                at: cache.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? data.write(to: cache, options: .atomic)
+        }
+        return analysis
     }
 }
 
@@ -151,6 +164,15 @@ enum AudioTranscriber {
         url: URL, progress: @Sendable (Double) -> Void,
         recognize: @Sendable (Data) async throws -> String
     ) async throws -> [Caption] {
+        try await segments(url: url, cache: nil, progress: progress) { data in
+            (try await recognize(data), nil)
+        }
+    }
+
+    static func segments(
+        url: URL, cache: TranscriptCache?, progress: @Sendable (Double) -> Void,
+        recognize: (Data) async throws -> (String, [TimedWord]?)
+    ) async throws -> [Caption] {
         guard let input = try await AudioReader(url: url) else { throw AudioIssue.noSpeech }
         var result: [Caption] = []
         var frames: [AudioReader.Frame] = []
@@ -182,13 +204,24 @@ enum AudioTranscriber {
             }
             let start = frames[0].start
             let stop = min(input.duration, frames[end - 1].end)
-            let data = waveFile(samples: frames.prefix(end).flatMap(\.samples))
-            try Task.checkCancellation()
-            let text = try await recognize(data).trimmingCharacters(in: .whitespacesAndNewlines)
-            try Task.checkCancellation()
-            if !text.isEmpty {
-                result.append(Caption(start: start, end: stop, text: text))
+            let cue: Caption
+            if let prior = cache?.load(start: start, end: stop) {
+                cue = prior
+            } else {
+                let data = waveFile(samples: frames.prefix(end).flatMap(\.samples))
+                try Task.checkCancellation()
+                let (text, pieces) = try await recognize(data)
+                try Task.checkCancellation()
+                let words = pieces?.compactMap { piece -> TimedWord? in
+                    let a = start + piece.start
+                    let b = min(stop, start + piece.end)
+                    return b > a ? TimedWord(start: a, end: b, text: piece.text) : nil
+                }
+                cue = Caption(
+                    start: start, end: stop, text: text.trimmingCharacters(in: .whitespacesAndNewlines), words: words)
+                cache?.save(cue)
             }
+            if !cue.text.isEmpty { result.append(cue) }
             progress(min(1, stop / input.duration))
             frames.removeFirst(consumed)
             lastVoice = max(0, lastVoice - consumed)

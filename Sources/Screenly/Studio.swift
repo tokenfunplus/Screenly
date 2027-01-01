@@ -9,7 +9,7 @@ enum Panel: String, Identifiable {
     var id: String { rawValue }
 }
 
-enum Phase { case idle, preparing, recording, stopping }
+enum Phase { case idle, preparing, recording, pausing, paused, stopping }
 
 @MainActor
 final class Studio: NSObject, ObservableObject {
@@ -35,7 +35,15 @@ final class Studio: NSObject, ObservableObject {
     @Published var exported: URL?
     @Published var recent: URL?
     private var work: Task<Void, Never>?
-    private var recordingURL: URL?
+    @Published var recording: RecordingSequence?
+    @Published var captureOptions = RecordingOptions()
+    @Published var countdown = true
+    @Published var countdownLeft = 0
+    @Published var globalKeys = UserDefaults.standard.bool(forKey: "globalRecordingKeys")
+    @Published var recordingKeys = RecordingAction.allCases.map(\.defaultLetter)
+    private lazy var shortcuts = RecordingShortcuts(studio: self)
+    private let annotation = RecordingAnnotation()
+    private var transition: Task<Void, Never>?
     private var statusItem: NSStatusItem?
     private var timer: Timer?
 
@@ -44,7 +52,12 @@ final class Studio: NSObject, ObservableObject {
 
     override init() {
         super.init()
-        recorder.onInterruption = { [weak self] message in self?.stopRecording(reason: message) }
+        if let keys = UserDefaults.standard.stringArray(forKey: "recordingKeys"),
+            keys.count == recordingKeys.count,
+            keys.allSatisfy({ key in RecordingAction.letters.contains { $0.0 == key } })
+        {
+            recordingKeys = keys
+        }
         if let url = UserDefaults.standard.url(forKey: "recentMovie"),
             FileManager.default.fileExists(atPath: url.path)
         {
@@ -131,69 +144,242 @@ final class Studio: NSObject, ObservableObject {
         }
     }
 
-    func record() {
-        guard canNavigate, let selection else { return }
-        phase = .preparing
-        Task {
-            do {
-                let date = DateFormatter()
-                date.locale = Locale(identifier: "en_US_POSIX")
-                date.dateFormat = "yyyy-MM-dd HH.mm.ss"
-                let name = "Screenly \(date.string(from: Date()))"
-                let url = try Self.recordings().appendingPathComponent(name).appendingPathExtension("mp4")
-                try await recorder.start(
-                    source: selection, microphone: microphone, systemAudio: systemAudio,
-                    pointerEffects: pointerEffects, to: url)
-                recordingURL = url
-                started = Date()
-                phase = .recording
-                let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-                item.button?.image = NSImage(
-                    systemSymbolName: "stop.circle.fill", accessibilityDescription: L("Stop recording"))
-                item.button?.imagePosition = .imageLeading
-                item.button?.contentTintColor = .systemRed
-                item.button?.target = self
-                item.button?.action = #selector(stopFromMenu)
-                item.button?.toolTip = L("Stop Screenly recording")
-                item.button?.font = .monospacedDigitSystemFont(ofSize: 12, weight: .medium)
-                statusItem = item
-                updateClock()
-                timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
-                    MainActor.assumeIsolated { self?.updateClock() }
+    var recordingActive: Bool { phase == .recording || phase == .paused }
+
+    func updateRecordingShortcuts() {
+        shortcuts.uninstall()
+        UserDefaults.standard.set(recordingKeys, forKey: "recordingKeys")
+        if globalKeys, !shortcuts.install(keys: recordingKeys) {
+            globalKeys = false
+            issue = L("A shortcut is already in use. Choose four available keys.")
+        }
+        UserDefaults.standard.set(globalKeys, forKey: "globalRecordingKeys")
+    }
+
+    func performRecordingAction(_ action: RecordingAction) {
+        switch action {
+        case .record:
+            if recordingActive {
+                stopRecording()
+            } else if countdownLeft > 0 {
+                cancelCountIn()
+            } else if canNavigate, editor == nil, window?.attachedSheet == nil {
+                if selection == nil {
+                    reveal()
+                    chooseSource()
+                } else {
+                    record()
                 }
-                if item.isVisible { window?.orderOut(nil) }
-            } catch {
-                phase = .idle
+            } else {
                 reveal()
-                issue = error.localizedDescription
+            }
+        case .pause: togglePause()
+        case .mark: addMarker()
+        case .draw: annotate(.pen)
+        }
+    }
+
+    func record() {
+        guard canNavigate, editor == nil, let selection else { return }
+        do {
+            let date = DateFormatter()
+            date.locale = Locale(identifier: "en_US_POSIX")
+            date.dateFormat = "yyyy-MM-dd HH.mm.ss.SSS"
+            let name = "Screenly \(date.string(from: Date()))"
+            let url = try Self.recordings().appendingPathComponent(name).appendingPathExtension("mp4")
+            let sequence = RecordingSequence(
+                recorder: recorder, source: selection, microphone: microphone, systemAudio: systemAudio,
+                pointerEffects: pointerEffects, options: captureOptions, to: url)
+            sequence.onInterruption = { [weak self] reason in self?.stopRecording(reason: reason) }
+            recording = sequence
+            resumeTake(first: true)
+        } catch { issue = error.localizedDescription }
+    }
+
+    private func resumeTake(first: Bool = false, retake: Bool = false) {
+        guard let recording, first || phase == .paused else { return }
+        phase = .preparing
+        transition = Task {
+            defer { transition = nil }
+            do {
+                try await recording.authorize()
+                if countdown && (first || retake) {
+                    reveal()
+                    for second in (1...3).reversed() {
+                        countdownLeft = second
+                        try await Task.sleep(for: .seconds(1))
+                    }
+                    countdownLeft = 0
+                }
+                try await recording.resume(retake: retake)
+                started = Date().addingTimeInterval(-recording.time)
+                phase = .recording
+                showTimer()
+                if statusItem?.isVisible == true { window?.orderOut(nil) }
+            } catch {
+                countdownLeft = 0
+                if recording.hasTakes {
+                    phase = .paused
+                    updateClock()
+                } else {
+                    clearRecording()
+                }
+                reveal()
+                if !(error is CancellationError) { issue = error.localizedDescription }
             }
         }
     }
 
-    private func updateClock() {
-        statusItem?.button?.title = " " + clockText(Date().timeIntervalSince(started))
+    func cancelCountIn() {
+        if countdownLeft > 0 { transition?.cancel() }
     }
 
+    func togglePause(retake: Bool = false) {
+        if phase == .paused {
+            resumeTake(retake: retake)
+            return
+        }
+        guard phase == .recording, let recording else { return }
+        annotation.close()
+        phase = .pausing
+        updateClock()
+        Task {
+            do {
+                try await recording.pause()
+                phase = .paused
+                updateClock()
+                if retake { resumeTake(retake: true) }
+            } catch {
+                let saved = recording.hasTakes
+                if saved {
+                    phase = .paused
+                    updateClock()
+                } else {
+                    clearRecording()
+                }
+                reveal()
+                issue = L(error.localizedDescription) + "\n" + L("Look for recoverable takes in Movies / Screenly.")
+            }
+        }
+    }
+
+    func addMarker() {
+        guard phase == .recording else { return }
+        recording?.mark()
+        updateClock()
+    }
+
+    func annotate(_ tool: CaptureDrawing.Kind) {
+        guard phase == .recording, let recording else { return }
+        if annotation.isActive {
+            annotation.close()
+            return
+        }
+        if statusItem?.isVisible == true { window?.orderOut(nil) }
+        annotation.show(tool, sequence: recording)
+    }
+
+    private func showTimer() {
+        if statusItem == nil {
+            let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+            let button = item.button
+            button?.imagePosition = .imageLeading
+            button?.target = self
+            button?.action = #selector(timerAction)
+            button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
+            button?.toolTip = L("Menu bar timer · Click to stop, right-click for controls.")
+            button?.font = .monospacedDigitSystemFont(ofSize: 12, weight: .medium)
+            statusItem = item
+        }
+        timer?.invalidate()
+        updateClock()
+        let ticker = Timer(timeInterval: 0.2, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.updateClock() }
+        }
+        RunLoop.main.add(ticker, forMode: .common)
+        timer = ticker
+    }
+
+    private func updateClock() {
+        guard let recording else { return }
+        let paused = phase != .recording
+        let meter = paused ? 0 : recording.meter
+        let title = paused ? "pause.circle.fill" : "stop.circle.fill"
+        let button = statusItem?.button
+        if button?.image == nil || button?.contentTintColor != (paused ? NSColor.systemOrange : NSColor.systemRed) {
+            button?.image = NSImage(systemSymbolName: title, accessibilityDescription: L("Stop recording"))
+            button?.contentTintColor = paused ? .systemOrange : .systemRed
+        }
+        let levels = ["▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"]
+        let level = recording.microphone && !paused ? " " + levels[Int(meter * 7)] : ""
+        let markers = recording.markerCount > 0 ? " ⚑\(recording.markerCount)" : ""
+        button?.title = " " + clockText(recording.time) + level + markers
+    }
+
+    @objc private func timerAction() {
+        let event = NSApp.currentEvent
+        if event?.type == .rightMouseUp || event?.modifierFlags.contains(.control) == true {
+            guard let button = statusItem?.button else { return }
+            let menu = NSMenu()
+            menu.autoenablesItems = false
+            func item(_ label: String, action: Selector, enabled: Bool, tag: Int = 0) {
+                let entry = menu.addItem(withTitle: label, action: action, keyEquivalent: "")
+                entry.target = self
+                entry.isEnabled = enabled
+                entry.tag = tag
+            }
+            item(L("Show controls"), action: #selector(showControls), enabled: true)
+            item(
+                phase == .paused ? L("Resume") : L("Pause"), action: #selector(pauseFromMenu), enabled: recordingActive)
+            item(L("Add marker"), action: #selector(markFromMenu), enabled: phase == .recording)
+            item(L("Retake segment"), action: #selector(retakeFromMenu), enabled: recordingActive)
+            menu.addItem(.separator())
+            for (index, tool) in CaptureDrawing.Kind.allCases.enumerated() {
+                item(tool.title, action: #selector(toolFromMenu(_:)), enabled: phase == .recording, tag: index)
+            }
+            menu.addItem(.separator())
+            item(L("Stop recording"), action: #selector(stopFromMenu), enabled: recordingActive)
+            menu.popUp(positioning: nil, at: NSPoint(x: 0, y: 0), in: button)
+        } else {
+            stopRecording()
+        }
+    }
+
+    @objc private func showControls() { reveal() }
+    @objc private func pauseFromMenu() { togglePause() }
+    @objc private func markFromMenu() { addMarker() }
+    @objc private func retakeFromMenu() { togglePause(retake: true) }
     @objc private func stopFromMenu() { stopRecording() }
+    @objc private func toolFromMenu(_ item: NSMenuItem) { annotate(CaptureDrawing.Kind.allCases[item.tag]) }
+
+    private func clearRecording() {
+        annotation.close()
+        timer?.invalidate()
+        timer = nil
+        if let statusItem { NSStatusBar.system.removeStatusItem(statusItem) }
+        statusItem = nil
+        phase = .idle
+        recording = nil
+    }
 
     func stopRecording(reason: String? = nil) {
-        guard phase == .recording, let url = recordingURL else { return }
+        guard recordingActive, let recording else { return }
+        annotation.close()
         phase = .stopping
-        timer?.invalidate()
-        if let item = statusItem { NSStatusBar.system.removeStatusItem(item) }
-        statusItem = nil
+        updateClock()
         reveal()
         Task {
             do {
-                let track = try await recorder.stop()
-                phase = .idle
-                open(url, clicks: track.clicks, motion: track.motion)
-                if let reason { issue = reason }
+                let result = try await recording.finish()
+                clearRecording()
+                open(
+                    result.movie, clicks: result.clicks, motion: result.motion, capture: result.metadata,
+                    retakes: result.retakes)
+                if let reason { issue = L(reason) }
             } catch {
-                phase = .idle
-                issue = error.localizedDescription
+                clearRecording()
+                issue = L(error.localizedDescription) + "\n" + L("Look for recoverable takes in Movies / Screenly.")
             }
-            recordingURL = nil
         }
     }
 
@@ -208,7 +394,10 @@ final class Studio: NSObject, ObservableObject {
         }
     }
 
-    func open(_ url: URL, clicks: [PointerSample] = [], motion: [PointerSample] = []) {
+    func open(
+        _ url: URL, clicks: [PointerSample] = [], motion: [PointerSample] = [], capture: CaptureMetadata? = nil,
+        retakes: [TimeSpan] = []
+    ) {
         guard canNavigate, url.isFileURL else { return }
         editor?.pause()
         runJob(L("Opening movie")) {
@@ -220,11 +409,15 @@ final class Studio: NSObject, ObservableObject {
             try Task.checkCancellation()
             let file = try Project.file(for: url)
             self.editor?.save()
-            let project: Project
+            var project: Project
             if FileManager.default.fileExists(atPath: file.path) {
                 project = try Project.load(from: file, movie: url, duration: duration)
             } else {
                 project = Project(edit: Edit(source: url, duration: duration, clicks: clicks, motion: motion))
+                project.edit.capture = capture
+                for span in retakes {
+                    project.removeRange(TimeSpan(start: max(0, span.start), end: min(duration, span.end)))
+                }
             }
             self.editor?.close()
             let editor = Editor(project: project, file: file)
@@ -258,8 +451,7 @@ final class Studio: NSObject, ObservableObject {
             }
             try Task.checkCancellation()
             var project = editor.project
-            project.semantic = nil
-            project.edit.captions = captions
+            project.replaceCaptions(captions)
             project.edit.style.showCaptions = true
             editor.project = project
         }
@@ -290,49 +482,49 @@ final class Studio: NSObject, ObservableObject {
         }
     }
 
-    func export(_ editor: Editor, ext: String) {
+    @Published var deliveries: [RenderDelivery] = []
+
+    func export(_ editor: Editor, ext: String, options: DeliveryOptions = .init(), queue: Bool = false) {
         let edit = editor.edit
         let picker = NSSavePanel()
         picker.allowedContentTypes = [UTType(filenameExtension: ext) ?? .data]
         picker.nameFieldStringValue = edit.source.deletingPathExtension().lastPathComponent + " - Edited." + ext
         guard let window else { return }
         picker.beginSheetModal(for: window.attachedSheet ?? window) { [weak self] response in
-            if response == .OK, let url = picker.url { self?.write(edit, ext: ext, to: url) }
+            guard let self, response == .OK, let url = picker.url else { return }
+            let task = RenderDelivery(edit: edit, ext: ext, url: url, options: options)
+            if !RenderDelivery.valid(self.deliveries + [task]) {
+                self.issue = L("Choose a different name to preserve the original movie.")
+                return
+            }
+            if queue {
+                self.deliveries.append(task)
+            } else {
+                self.deliver([task], queued: false)
+            }
         }
     }
 
-    private func write(_ edit: Edit, ext: String, to url: URL) {
-        let files = FileManager.default
-        let source = edit.source.resolvingSymlinksInPath().standardizedFileURL
-        let destination = url.resolvingSymlinksInPath().standardizedFileURL
-        // Reject aliases and hard links too, including case variants on a case-insensitive volume.
-        let originalID = try? source.resourceValues(forKeys: [.fileResourceIdentifierKey]).fileResourceIdentifier
-        let destinationID = try? destination.resourceValues(forKeys: [.fileResourceIdentifierKey])
-            .fileResourceIdentifier
-        guard source != destination, originalID?.isEqual(destinationID) != true else {
+    func deliver(_ requests: [RenderDelivery], queued: Bool = true) {
+        guard !requests.isEmpty, !running else { return }
+        guard RenderDelivery.valid(requests) else {
             issue = L("Choose a different name to preserve the original movie.")
             return
         }
         panel = nil
         exported = nil
-        runJob(localizedFormat("Exporting %@", ext.uppercased())) {
-            let staging = url.deletingLastPathComponent().appendingPathComponent(
-                ".screenly-\(UUID().uuidString).\(ext)")
-            defer { try? FileManager.default.removeItem(at: staging) }
-            if ext == "srt" {
-                try edit.subtitles.write(to: staging, atomically: true, encoding: .utf8)
-            } else {
-                try await Renderer.export(edit, to: staging) { [weak self] progress in
-                    Task { @MainActor in self?.fraction = progress }
+        runJob(L("Export")) {
+            for (index, task) in requests.enumerated() {
+                try Task.checkCancellation()
+                self.operation =
+                    localizedFormat("Exporting %@", task.ext.uppercased()) + "  \(index+1)/\(requests.count)"
+                self.fraction = 0
+                try await task.write { [weak self] value in
+                    Task { @MainActor in self?.fraction = value }
                 }
+                if queued { self.deliveries.removeAll { $0.id == task.id } }
+                self.exported = task.url
             }
-            try Task.checkCancellation()
-            if files.fileExists(atPath: url.path) {
-                _ = try files.replaceItemAt(url, withItemAt: staging)
-            } else {
-                try files.moveItem(at: staging, to: url)
-            }
-            self.exported = url
         }
     }
 }

@@ -93,7 +93,7 @@ struct ConnectionPanel: View {
 
     private var pairing: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(L("Use local models for captions, speech edits and notes. Recording works without Cove."))
+            Text(L("Choose the tools you need before pairing. For narration, also select Local voice synthesis."))
             Text(
                 L(
                     "1. In Cove, open Settings → General → Desktop apps.\n2. Enable Audio transcription, name the connection Screenly and click Create desktop code.\n3. Paste the single-use code below."
@@ -130,7 +130,7 @@ struct ConnectionPanel: View {
                 }
                 Text(
                     L(
-                        "Screenly sends audio segments or edited transcript text only to Cove on this Mac when you request it."
+                        "Only requested jobs send audio, text or sampled video frames to local Cove models. Enable speech, timing, vision or image generation when pairing to use those tools."
                     )
                 )
                 .font(.callout).foregroundStyle(Color.muted)
@@ -143,14 +143,19 @@ struct ExportPanel: View {
     @ObservedObject var studio: Studio
     @ObservedObject var editor: Editor
     @State private var format = "mp4"
+    @State private var options = DeliveryOptions()
 
     var blocked: Bool {
         (format == "gif" && editor.duration > Renderer.gifLimit)
             || (format == "srt" && editor.edit.subtitles.isEmpty)
     }
 
+    var disabled: Bool {
+        blocked || editor.loadingAudio && editor.project.removePauses
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: 16) {
             HStack {
                 Text(L("Export")).font(.title2.weight(.semibold))
                 Spacer()
@@ -161,6 +166,35 @@ struct ExportPanel: View {
                 Text("GIF").tag("gif")
                 Text(L("Subtitles")).tag("srt")
             }.pickerStyle(.segmented).labelsHidden()
+            if format == "mp4" {
+                Grid(alignment: .leading, horizontalSpacing: 20, verticalSpacing: 10) {
+                    GridRow {
+                        Text(L("Maximum edge"))
+                        Picker(L("Maximum edge"), selection: $options.longEdge) {
+                            ForEach([1280, 1920, 2560, 3840], id: \.self) { edge in
+                                Text(verbatim: "\(edge) px").tag(edge)
+                            }
+                        }.labelsHidden()
+                        Picker(L("Frame rate"), selection: $options.frameRate) {
+                            ForEach([24, 25, 30, 50, 60], id: \.self) { rate in
+                                Text(verbatim: "\(rate) fps").tag(rate)
+                            }
+                        }.labelsHidden()
+                    }
+                    GridRow {
+                        Text(L("Encoder"))
+                        Picker(L("Encoder"), selection: $options.codec) {
+                            ForEach(VideoCodec.allCases, id: \.self) { Text(verbatim: $0.rawValue).tag($0) }
+                        }.labelsHidden()
+                        Picker(L("Bitrate"), selection: $options.megabits) {
+                            Text(L("Automatic")).tag(0)
+                            ForEach([2, 4, 8, 12, 20, 40, 60, 80], id: \.self) { rate in
+                                Text(verbatim: "\(rate) Mbps").tag(rate)
+                            }
+                        }.labelsHidden()
+                    }
+                }
+            }
             Group {
                 switch format {
                 case "gif":
@@ -176,17 +210,43 @@ struct ExportPanel: View {
                 default:
                     Text(
                         L(
-                            "Up to 3840 pixels at 30 fps with recorded audio. Visible captions are burned into the video."
+                            "The movie includes the audio mix and any visible subtitles. Smaller sources stay at their original resolution."
                         ))
                 }
+            }.fixedSize(horizontal: false, vertical: true).foregroundStyle(blocked ? .orange : Color.muted)
+            if !studio.deliveries.isEmpty {
+                Divider()
+                HStack {
+                    Text(L("Export queue")).font(.headline)
+                    Spacer()
+                    Button(L("Run queue")) { studio.deliver(studio.deliveries) }
+                }
+                ScrollView {
+                    VStack(spacing: 6) {
+                        ForEach(studio.deliveries) { delivery in
+                            HStack {
+                                Text(verbatim: delivery.url.lastPathComponent).lineLimit(1).truncationMode(.middle)
+                                Spacer()
+                                Text(clockText(delivery.edit.outputDuration)).monospacedDigit()
+                                Button {
+                                    studio.deliveries.removeAll { $0.id == delivery.id }
+                                } label: {
+                                    Image(systemName: "trash").accessibilityLabel(L("Remove from queue"))
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }.padding(.trailing, 10)
+                }.frame(height: min(108, CGFloat(studio.deliveries.count) * 26))
             }
-            .fixedSize(horizontal: false, vertical: true).foregroundStyle(blocked ? .orange : Color.muted)
             HStack {
+                Button(L("Add to queue…")) { studio.export(editor, ext: format, options: options, queue: true) }
+                    .disabled(disabled)
                 Spacer()
                 Button(L("Cancel")) { studio.panel = nil }.keyboardShortcut(.cancelAction)
-                Button(L("Save As…")) { studio.export(editor, ext: format) }.keyboardShortcut(.defaultAction)
-                    .disabled(blocked || editor.loadingAudio && editor.project.removePauses)
+                Button(L("Save As…")) { studio.export(editor, ext: format, options: options) }
+                    .keyboardShortcut(.defaultAction).disabled(disabled)
             }
-        }.frame(width: 352).padding(28)
+        }.frame(width: 416).padding(26)
     }
 }
