@@ -22,7 +22,7 @@ The downloadable app requires **macOS 15 or later on Apple silicon**.
 2. Open the DMG, drag **Screenly** into **Applications** and launch it from there.
 3. Select a source and allow **Screen & System Audio Recording** in System Settings. Reopen Screenly if prompted. Grant microphone access only if you want narration.
 
-You can also open an existing movie with **Command-O** without granting screen capture access. The globe menu switches the interface between English, Simplified Chinese and Japanese.
+You can also open an existing movie with **Command-O** without granting screen capture access. The globe menu switches the interface between English, Simplified Chinese and Japanese. The website follows browser language preferences by default. Choose a language in the site header to override it or select **Auto** to restore detection.
 
 ## From recording to export
 

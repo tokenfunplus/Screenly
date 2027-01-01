@@ -4,7 +4,7 @@ title: Screenly
 image: /assets/editor.png
 ---
 
-[![Screenly icon](assets/screenly.png) Screenly](./) [Workflow](#workflow) [Guide](https://github.com/tokenfunplus/Screenly/blob/main/Documentation/Guide.md) [GitHub ↗](https://github.com/tokenfunplus/Screenly)
+[![Screenly](assets/screenly.png) Screenly](./) [Workflow](#workflow){: .workflow } [Guide](https://github.com/tokenfunplus/Screenly/blob/main/Documentation/Guide.md){: .guide } [GitHub ↗](https://github.com/tokenfunplus/Screenly){: .source } [Auto](?lang=auto){: .locale .auto } [EN](?lang=en){: .locale lang="en" } [Chinese](?lang=zh-Hans){: .locale lang="zh-Hans" } [Japanese](?lang=ja){: .locale lang="ja" }
 {: .site-nav }
 
 Open source for macOS
@@ -45,5 +45,5 @@ Cove needs a build with Desktop apps support. Transcription includes audio from 
 [Set up local AI →](https://github.com/tokenfunplus/Screenly/blob/main/Documentation/Guide.md#use-cove) [Read about local data →](https://github.com/tokenfunplus/Screenly/blob/main/Documentation/Guide.md#local-data)
 {: .links }
 
-[Screenly](./) [Releases](https://github.com/tokenfunplus/Screenly/releases) [Contribute](https://github.com/tokenfunplus/Screenly/blob/main/CONTRIBUTING.md) [MIT license](https://github.com/tokenfunplus/Screenly/blob/main/LICENSE)
+[Screenly](./) [Guide](https://github.com/tokenfunplus/Screenly/blob/main/Documentation/Guide.md){: .guide } [Releases](https://github.com/tokenfunplus/Screenly/releases){: .releases } [Contribute](https://github.com/tokenfunplus/Screenly/blob/main/CONTRIBUTING.md){: .contribute } [MIT license](https://github.com/tokenfunplus/Screenly/blob/main/LICENSE){: .license }
 {: .site-footer }

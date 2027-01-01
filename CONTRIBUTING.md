@@ -39,6 +39,6 @@ Use English for repository text. Keep interface strings in sync across all three
 4. For UI, recording or AI changes, try the affected workflow on a Mac. Use content you can share. Record macOS and Xcode versions, capture mode, model names if relevant and any untested cases in the PR.
 5. Review the staged diff for local paths, codes, transcripts, media, credentials and generated files. Update the user guide and changelog for visible changes.
 
-For the website, run `bundle install` and `bundle exec jekyll serve` from `docs` with a current Ruby and Bundler. Check the printed local address, download links, small screens, keyboard focus and reduced motion. Do not add raw HTML, remote tracking scripts or third-party fonts.
+For the website, run `bundle install` and `bundle exec jekyll serve` from `docs` with a current Ruby and Bundler. Check the printed local address, download links, small screens, keyboard focus and reduced motion. Write interface elements in Markdown. The theme head hook only loads the local language script. Keep the translated strings in `docs/assets/language.js` escaped. Check English, Simplified Chinese, Japanese and fallback behavior with browser language preferences and the manual language links. Do not add tracking scripts or third-party fonts.
 
 By submitting a contribution, you agree that it can be distributed under the project's [MIT license](LICENSE).

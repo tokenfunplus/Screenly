@@ -51,7 +51,20 @@ a {
 }
 .site-nav {
   border-bottom: 1px solid $line;
-  a:last-child { color: $ink; font-weight: 600; }
+  .source { color: $ink; font-weight: 600; }
+  .locale {
+    font-size: 14px;
+    line-height: 36px;
+    margin-left: -19px;
+    padding: 0 7px;
+    white-space: nowrap;
+    border-radius: 9px;
+    display: none;
+    &[aria-current] { background: #ebe7fc; color: #5336bd; font-weight: 650; }
+  }
+  .auto { margin-left: 0; }
+  &.localized .locale { display: block; }
+
 }
 .eyebrow {
   display: inline-flex;
@@ -178,7 +191,11 @@ h2 {
     a:first-child { font-size: 19px; gap: 3px; }
     img { width: 38px; height: 38px; }
   }
-  .site-nav a:nth-child(2) { display: none; }
+  .site-nav {
+    gap: 4px;
+    .workflow, .guide, .source { display: none; }
+    .locale { margin: 0; padding: 0 5px; font-size: 13px; }
+  }
   .eyebrow { margin-top: 46px; font-size: 14px; }
   .headline { font-size: 9.45vw; }
   .intro { margin: 20px auto; font-size: 17px; max-width: 480px; }
@@ -201,4 +218,18 @@ h2 {
   html { scroll-behavior: auto; }
   .actions a { transition: none; }
   .actions a:hover { transform: none; }
+}
+html:not(:lang(en)) {
+  .headline { font-size: clamp(32px, 7vw, 82px); line-height: 1.18; letter-spacing: -.02em; }
+  .intro, .privacy, .details, .steps { line-height: 1.8; }
+  .steps strong { line-height: 1.5; }
+}
+@media (max-width: 740px) {
+  html:not(:lang(en)) .headline { font-size: 8.7vw; }
+  html:lang(ja) .actions a { padding: 13px 9px; font-size: 13px; }
+  .site-footer { gap: 9px 12px; font-size: 13px; }
+}
+@media (max-width: 360px) {
+  .site-nav .locale { padding: 0 3px; font-size: 12px; }
+  .site-nav a:first-child { font-size: 17px; }
 }
