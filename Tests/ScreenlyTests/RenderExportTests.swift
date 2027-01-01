@@ -87,6 +87,24 @@ final class RenderExportTests: XCTestCase {
         if let error = writer.error { throw error }
     }
 
+    func testPrivacyReviewUsesOnlyTheAudibleEditedTime() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let source = folder.appendingPathComponent("source.mov")
+        let file = folder.appendingPathComponent("mix.m4a")
+        try await writeSource(to: source, using: CIContext())
+        var edit = Edit(source: source, duration: 1.2, cuts: [.init(start: 0.4, end: 0.8)])
+        edit.voiceovers = [Voiceover(url: folder.appendingPathComponent("source.wav"), start: 0, end: 1.2)]
+        let created = try await PrivacyReview.exportMix(edit, to: file)
+        XCTAssertTrue(created)
+        let audio = AVURLAsset(url: file)
+        let duration = try await audio.load(.duration)
+        let video = try await audio.loadTracks(withMediaType: .video)
+        XCTAssertTrue(video.isEmpty)
+        XCTAssertEqual(duration.seconds, 0.8, accuracy: 0.05)
+    }
+
     func testRoundTripEditedMP4AndGIF() async throws {
         let context = CIContext()
         try XCTSkipIf(

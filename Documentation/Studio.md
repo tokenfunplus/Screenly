@@ -1,6 +1,6 @@
 # Screenly Studio
 
-This guide covers Screenly 0.3.0. The application runs on Apple silicon with macOS 15 or later. Word timing requires macOS 26 and an installed speech language. Make a copy of a project you need to reopen in an older version. Older builds can discard unfamiliar edit settings on save.
+This guide covers Screenly 0.4.0. The application runs on Apple silicon with macOS 15 or later. Word timing requires macOS 26 and an installed speech language. Make a copy of a project you need to reopen in an older version. Older builds can discard unfamiliar edit settings on save.
 
 ## Set up local models
 
@@ -44,6 +44,12 @@ Use **Ask Cove to edit** for requests such as “Find the export demonstration�
 - The timeline displays source footage, waveform, subtitles, zoom, markers and an optional camera track. Use Command-B to split, select a segment or drag out a range in selection mode. Command-Delete cuts it. The copy control renders an MP4 to the clipboard. Drag caption edges or zoom points to adjust their times.
 - Use Command-Z and Shift-Command-Z for undo and redo. Use **Version history** to save a checkpoint and restore a previous edit. Screenly keeps up to 12 versions per project. Open **Projects** to search previous movies. Timing and source sampling refer to the original file. Playback and exported subtitles use edited time.
 
+For a suggested speech edit, open **AI Cut → Compare this cut**. Switch between **Before cut** and **After cut** to hear the join with nearby speech. The player keeps manual trims, timing changes and the remaining selected speech cuts. Comparing never changes the project. Close the player and uncheck the line to restore it.
+
+## Terms and pronunciation
+
+Expand **Terms and pronunciation** under **Captions** or **Studio AI → Voice**. Enter a preferred spelling, a comma-separated list of common transcription mistakes and an optional spoken form. For example, enter *Screenly*, *Screly, Scly* and *Screen lee*. Save the term, then choose **Correct existing captions** or start a new transcription. Click a saved term to edit it. The reading is used only when synthesizing new audio. Regenerate existing clips after changing it. Screenly keeps the time span of a corrected phrase when word timing is available. It skips corrections across a manual cut if they would move removed speech back into the captions. A caption with estimated timing and a manual cut must be corrected by hand.
+
 ## Voice and translation
 
 1. In **Studio AI → Voice**, choose English, Chinese or Japanese. Choose a matching voice installed in Cove. Examples include Kitten Nano for English, Melo for Chinese and Supertonic for Japanese.
@@ -53,7 +59,11 @@ Use **Ask Cove to edit** for requests such as “Find the export demonstration�
 
 ## Check and deliver
 
-**Studio AI → Privacy** scans retained screen footage approximately every 0.8 seconds with local OCR and optional face detection. It looks for email addresses, long number sequences, credential patterns, links with query parameters and custom text. Detected text receives a strong Gaussian blur before zoom and scaling. Face masks start with solid coverage. Click a mask timestamp to review the effect or change it between **Blur** and **Solid**. For secrets, choose **Solid**. To cover a missed detail, select a time range and use **Draw a mask**. Visual detection is incomplete. Review intervening frames, scrolling, the camera overlay, voice, captions and exported text separately.
+**Studio AI → Privacy** samples the retained picture every 125 milliseconds. It runs local OCR and optional face detection when a change is visible or at least once every 750 milliseconds. Related detections form a moving mask in source time. Screenly covers both observed positions as the region moves. Manual masks keep their fixed position. It looks for email addresses, long number sequences, credential patterns, links with query parameters and custom text. Detected text receives a strong Gaussian blur before zoom and scaling. Face masks start with solid coverage. Click a mask timestamp to review the effect or change it between **Blur** and **Solid**. For secrets, choose **Solid**. To cover a missed detail, select a time range and use **Draw a mask**. Visual detection is incomplete. Review intervening frames, scrolling, the camera overlay, voice, captions and exported text separately.
+
+Choose **Privacy review** under **Export** or **Studio AI → Privacy**. Add names or phrases for this editing session, then choose **Start review**. The report links screen matches, subtitles, visible shortcuts and brand text to the edited timeline. **Mask uncovered regions** adds any missing screen masks. Check the result before sharing. A mask changes the picture only.
+
+If a transcription model is connected, leave **Transcribe the final audio mix with Cove** enabled to check speech independently of the captions. Screenly renders the current audio mix locally, including replacement narration, and removes the temporary audio after checking. The report indicates skipped or incomplete checks. Recognition may miss spoken numbers or unusual pronunciations. Review camera overlays, queued snapshots and final outputs separately.
 
 **AI Notes** can generate chapters, channel descriptions, social posts, a blog article, a guide and a cover brief from edited captions. Check drafts for accuracy. Save a generated PNG cover before leaving the panel. Screenly never posts on your behalf.
 

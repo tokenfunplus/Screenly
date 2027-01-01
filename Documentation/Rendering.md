@@ -4,12 +4,16 @@ Open **Style** to adjust the movie. Screenly uses the same cuts, speed ranges, o
 
 ## Compose a frame
 
-- **Canvas** keeps the original shape or fits the recording inside 16:9, 9:16, 1:1 or 4:3. The picture keeps its proportions. For a portrait video made from a wide screen, add zoom keyframes to make small controls easier to read.
+- **Canvas** keeps the original shape or fits the recording inside 16:9, 9:16, 1:1, 4:3 or 3:4. The picture keeps its proportions. For a portrait video made from a wide screen, add zoom keyframes to make small controls easier to read.
 - **Frame and branding** adjusts the corners, border and shadow. Choose a local image for the background or logo, or enter a text watermark. Check for overlap with the camera and captions.
 - **Subtitle appearance** controls the typeface, size, outline, background opacity and fade. Enable **Show on video** in **Captions** to include them in the picture.
 - **Style templates** saves the current visual settings under a unique name on this Mac. Click a name to apply it to another edit. Templates refer to external image files by path. Keep those files available. Each project retains its own keyframes, cuts, speeds and audio settings.
 
 ## Direct the camera
+
+In **Studio AI → Edit**, choose **Plan camera moves**. Screenly finds clicks, focus changes and regions of visual activity on retained footage. With a connected local chat model, enable **Let Cove choose actions and timing from captions** to send numbered actions and nearby caption excerpts to Cove. The model chooses from those actions and recommends zoom and hold times. If it returns an unusable plan, Screenly uses local motion analysis and shows a notice.
+
+Inspect the new keyframes in the timeline. Dragging one turns it into a manual keyframe. Replanning or choosing **Remove generated moves** leaves manual points in place.
 
 With **Cursor effects** enabled during [recording](Recording.md), **Auto zoom** can follow recorded clicks and focus events. **Natural** blends nearby actions. **Cinematic** uses longer transitions. **Tutorial** also looks for deliberate pointer stops and holds each focus longer. Use **Camera movement** to adjust easing, transition speed and pointer highlights. The halo is an overlay. A cursor recorded in the movie remains visible when the halo is off.
 
@@ -26,7 +30,7 @@ Manual keyframes work on imported movies too.
 
 Under **Privacy masks** in Style or **Studio AI → Privacy**, click **Draw a mask** to select a rectangle on the original frame. Drag in either direction or enter the left, top, width and height as percentages. Apply it to the selected range or full trim. Use the timestamp to review it in the player.
 
-Screenly applies strong Gaussian blur to detected text. Face and hand-drawn masks default to solid coverage. Change individual effects in the list. Solid coverage takes precedence where masks overlap. Both effects apply before camera zoom and export scaling. Use solid coverage to hide secrets. A fixed rectangle will not track a moving window. Review the first and last frames of each mask as well as any scrolling, resizing and transitions. Decorative blur and camera effects can leave details visible. Check camera footage, spoken audio, shortcut badges, captions, watermarks and subtitle files separately. The original files still contain the unedited content.
+Screenly applies strong Gaussian blur to detected text. Face and hand-drawn masks default to solid coverage. Change individual effects in the list. Solid coverage takes precedence where masks overlap. Both effects apply before camera zoom and export scaling. Use solid coverage to hide secrets. Automatic detections follow matched regions as they move. A path icon marks a tracked mask. A manually drawn rectangle stays fixed. Review the first and last frames of each mask as well as any scrolling, resizing and transitions. Decorative blur and camera effects can leave details visible. Check camera footage, spoken audio, shortcut badges, captions, watermarks and subtitle files separately. The original files still contain the unedited content.
 
 ## Set timing and sound
 
@@ -37,6 +41,10 @@ Under **Audio mix**, adjust **Original track** and **Second track** in movie tra
 Speech processing runs locally on the original audio tracks. **Reduce background noise** attenuates quiet sounds, **Reduce room reflections** softens low-level tails, and **Balance speech levels** evens out voice volume. Strong echoes and competing voices can remain. Listen for clipped word endings and disable processing if it affects quiet speech or system audio.
 
 ## Export one or more versions
+
+To prepare several destinations together, set the MP4 options and click **Export for platforms**. Select any combination of YouTube (16:9), YouTube Shorts (9:16) and Xiaohongshu (3:4). Select **Include SRT per platform** for a separate timed subtitle file beside each movie. Choose a parent folder. Each batch creates a new subfolder and leaves the original edit unchanged.
+
+Shorts selects up to 60 seconds near a concentration of clicks and markers, preferring nearby caption boundaries. With no recorded actions it starts at the beginning. The other two versions retain the full edit. For wide sources the tall layouts keep a full overview above an enlarged view of the current focus. Both use the masked picture. Inspect the final results before uploading. Screenly does not publish them.
 
 Press Command-E and select a format.
 

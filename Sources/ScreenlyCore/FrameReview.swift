@@ -16,7 +16,7 @@ public actor FrameReview {
         self.generator = generator
     }
 
-    private func frame(_ seconds: Double) async throws -> CGImage {
+    func frame(_ seconds: Double) async throws -> CGImage {
         try Task.checkCancellation()
         return try await generator.image(at: CMTime(seconds: max(0, seconds), preferredTimescale: 600)).image
     }
@@ -74,46 +74,54 @@ public actor FrameReview {
     public func scan(edit: Edit, faces: Bool, terms: [String], progress: @Sendable (Double) -> Void) async throws
         -> [PrivacyMask]
     {
-        let interval = 0.8
+        let interval = 0.125
         var results = [PrivacyMask]()
-        for range in edit.kept {
-            var seconds = range.start
-            repeat {
-                let image = try await frame(seconds)
-                let boxes = try autoreleasepool { try Self.recognize(image, faces: faces) }
-                for (rect, text) in boxes {
-                    if let text, !Self.sensitive(text, terms: terms) { continue }
-                    let candidate = Self.mask(
-                        rect: rect, seconds: seconds, interval: interval, duration: edit.duration,
-                        effect: text == nil ? .solid : .gaussian)
-                    let recent = results.indices.suffix(100)
-                    if let i = recent.last(where: { i in
-                        let p = results[i]
-                        return p.effect == candidate.effect && p.end >= candidate.start
-                            && abs(p.x - candidate.x) < 0.007
-                            && abs(p.y - candidate.y) < 0.007 && abs(p.width - candidate.width) < 0.01
-                            && abs(p.height - candidate.height) < 0.01
-                    }) {
-                        let p = results[i]
-                        let x = min(p.x, candidate.x)
-                        let y = min(p.y, candidate.y)
-                        results[i] = .init(
-                            start: p.start, end: candidate.end, x: x, y: y,
-                            width: max(p.x + p.width, candidate.x + candidate.width) - x,
-                            height: max(p.y + p.height, candidate.y + candidate.height) - y, effect: p.effect)
-                    } else {
-                        results.append(candidate)
-                    }
+        let previousTolerance = generator.requestedTimeToleranceAfter
+        generator.requestedTimeToleranceBefore = .zero
+        generator.requestedTimeToleranceAfter = .zero
+        defer {
+            generator.requestedTimeToleranceBefore = previousTolerance
+            generator.requestedTimeToleranceAfter = previousTolerance
+        }
+        let total = max(0.001, edit.kept.reduce(0) { $0 + $1.duration })
+        var completed = 0.0
+        for span in edit.kept {
+            var tracker = MaskTracker(interval: interval, span: span)
+            var previous = [UInt8]()
+            var boxes = [(CGRect, String?)]()
+            var lastScan = -Double.infinity
+            // Use a stable source-time grid across trims, cuts and rescans.
+            let origin = floor(span.start / interval) * interval
+            let steps = max(1, Int(ceil((span.end - origin) / interval)))
+            for i in 0..<steps {
+                let time = max(span.start, origin + Double(i) * interval)
+                let image: CGImage
+                do {
+                    image = try await frame(time)
+                } catch {
+                    try Task.checkCancellation()
+                    // An audio-only encoder tail may extend slightly past the picture.
+                    guard edit.duration - time <= 0.1 && i > 0 else { throw error }
+                    tracker.observe(boxes, at: time, terms: terms)
+                    break
                 }
-                seconds += interval
-                progress(min(1, seconds / edit.duration))
-            } while seconds < range.end
+                let pixels = Self.pixels(image)
+                if time - lastScan >= 0.75 || zip(pixels, previous).contains(where: { abs(Int($0) - Int($1)) > 5 }) {
+                    boxes = try autoreleasepool { try Self.recognize(image, faces: faces) }
+                    previous = pixels
+                    lastScan = time
+                }
+                tracker.observe(boxes, at: time, terms: terms)
+                progress(min(1, (completed + min(span.duration, time - span.start + interval)) / total))
+            }
+            results += tracker.results
+            completed += span.duration
         }
         try Task.checkCancellation()
         return results
     }
 
-    private static func pixels(_ image: CGImage) -> [UInt8] {
+    static func pixels(_ image: CGImage) -> [UInt8] {
         var data = [UInt8](repeating: 0, count: 64 * 36)
         data.withUnsafeMutableBytes { ptr in
             let ctx = CGContext(

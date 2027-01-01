@@ -192,22 +192,38 @@ final class RenderScene: @unchecked Sendable {
         let image = annotate(original, sourceTime: pictureTime)
         let fit = min(available.width / image.extent.width, available.height / image.extent.height)
         let fitted = CGSize(width: image.extent.width * fit, height: image.extent.height * fit)
-        let window = CGRect(
-            x: available.midX - fitted.width / 2, y: available.midY - fitted.height / 2,
-            width: fitted.width, height: fitted.height)
+        // For tall delivery canvases, keep an overview above a second, closer view.
+        // Both layers are sampled from the same already masked and annotated frame.
+        let stacked = style.detailPanel == true && fitted.height < canvas.height * 0.46
+        let overview = CGRect(
+            x: available.midX - fitted.width / 2,
+            y: available.maxY - fitted.height - edge * 0.035, width: fitted.width, height: fitted.height)
+        let window: CGRect
+        if stacked {
+            let bottom = canvas.height * (style.showCaptions && !captions.isEmpty ? 0.18 : 0.065)
+            window = CGRect(
+                x: overview.minX, y: bottom, width: overview.width,
+                height: overview.minY - edge * 0.044 - bottom)
+        } else {
+            window = CGRect(
+                x: available.midX - fitted.width / 2, y: available.midY - fitted.height / 2,
+                width: fitted.width, height: fitted.height)
+        }
         let (zoom, focus) = camera(at: time)
-        let x = window.minX - window.width * (zoom - 1) * focus.x
-        let y = window.minY - window.height * (zoom - 1) * focus.y
-        let scaleX = window.width * zoom / image.extent.width
-        let scaleY = window.height * zoom / image.extent.height
+        let scale =
+            stacked ? max(fit * 1.35, window.height / image.extent.height) * (1 + (zoom - 1) * 0.55) : fit * zoom
+        let scaledWidth = image.extent.width * scale
+        let scaledHeight = image.extent.height * scale
+        let x = window.minX - (scaledWidth - window.width) * focus.x
+        let y = window.minY - (scaledHeight - window.height) * focus.y
         let transform = CGAffineTransform(
-            a: scaleX, b: 0, c: 0, d: scaleY,
-            tx: x - image.extent.minX * scaleX, ty: y - image.extent.minY * scaleY)
+            a: scale, b: 0, c: 0, d: scale,
+            tx: x - image.extent.minX * scale, ty: y - image.extent.minY * scale)
         var result = image.clampedToExtent().transformed(by: transform).cropped(to: window)
         if let pointer = pointer(at: time) {
             let center = CGPoint(
-                x: x + window.width * zoom * pointer.x,
-                y: y + window.height * zoom * (1 - pointer.y))
+                x: x + scaledWidth * pointer.x,
+                y: y + scaledHeight * (1 - pointer.y))
             let rgb: (CGFloat, CGFloat, CGFloat)
             switch style.pointerColor ?? .gold {
             case .gold: rgb = (1, 0.85, 0.36)
@@ -232,7 +248,7 @@ final class RenderScene: @unchecked Sendable {
                 if age >= 0.55 { continue }
                 let fade = 1 - age / 0.55
                 let scale = edge * (style.pointerScale ?? 1) * (0.025 + 0.058 * (1 - fade * fade)) / stamp.extent.width
-                let point = CGPoint(x: x + window.width * zoom * click.x, y: y + window.height * zoom * (1 - click.y))
+                let point = CGPoint(x: x + scaledWidth * click.x, y: y + scaledHeight * (1 - click.y))
                 let pulse = stamp.transformed(
                     by: CGAffineTransform(translationX: point.x, y: point.y)
                         .scaledBy(x: scale, y: scale)
@@ -255,6 +271,19 @@ final class RenderScene: @unchecked Sendable {
                 blend.backgroundImage = backdrop
                 blend.inputImage = result
                 result = blend.outputImage ?? result
+            }
+        }
+        if stacked {
+            let overviewImage = place(
+                image.transformed(by: .init(scaleX: fit, y: fit)), x: overview.minX, y: overview.minY)
+            let mask = CIFilter.roundedRectangleGenerator()
+            mask.extent = overview
+            mask.radius = Float(min(edge * (style.cornerRadius ?? 0.018), edge * inset))
+            mask.color = .white
+            if let shape = mask.outputImage {
+                result = overviewImage.applyingFilter(
+                    "CIBlendWithAlphaMask",
+                    parameters: [kCIInputBackgroundImageKey: result, kCIInputMaskImageKey: shape])
             }
         }
         if let cameraImage, style.showCamera != false {
@@ -289,6 +318,10 @@ final class RenderScene: @unchecked Sendable {
             if var overlay = cached(
                 "caption-\(key)-\(line.start)-\(line.text)", make: { Self.caption(line.text, in: canvas, style: style) }
             ) {
+                if stacked {
+                    let offset = max(0, (window.minY - overlay.extent.height) / 2 - overlay.extent.minY)
+                    overlay = overlay.transformed(by: .init(translationX: 0, y: offset))
+                }
                 if style.animateCaptions == true {
                     let alpha = min(1, max(0, min(sourceTime - line.start, line.end - sourceTime) / 0.14))
                     overlay = overlay.transformed(by: .init(translationX: 0, y: -edge * 0.02 * (1 - alpha)))
@@ -502,9 +535,10 @@ extension RenderScene {
         }
         // Blur in source pixels before camera movement and output scaling.
         for mask in masks where mask.start <= sourceTime && sourceTime < mask.end {
+            let area = mask.area(at: sourceTime)
             let rect = CGRect(
-                x: bounds.minX + mask.x * bounds.width, y: bounds.maxY - (mask.y + mask.height) * bounds.height,
-                width: mask.width * bounds.width, height: mask.height * bounds.height
+                x: bounds.minX + area.minX * bounds.width, y: bounds.maxY - area.maxY * bounds.height,
+                width: area.width * bounds.width, height: area.height * bounds.height
             )
             .insetBy(dx: -2, dy: -2).integral.intersection(bounds)
             guard !rect.isNull && !rect.isEmpty else { continue }

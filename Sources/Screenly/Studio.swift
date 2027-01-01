@@ -451,7 +451,7 @@ final class Studio: NSObject, ObservableObject {
             }
             try Task.checkCancellation()
             var project = editor.project
-            project.replaceCaptions(captions)
+            project.replaceCaptions(project.corrected(captions))
             project.edit.style.showCaptions = true
             editor.project = project
         }

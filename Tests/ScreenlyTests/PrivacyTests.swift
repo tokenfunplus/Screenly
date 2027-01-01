@@ -51,6 +51,27 @@ final class PrivacyTests: XCTestCase {
         XCTAssertEqual(scene.sourceTime(at: 3.06), 3.06, accuracy: 0.00001)
     }
 
+    func testTallDeliveryProtectsBothOverviewAndDetail() throws {
+        let context = CIContext()
+        let source = CIImage(color: .white).cropped(to: frame)
+        try XCTSkipIf(context.createCGImage(source, from: frame) == nil, "Core Image is unavailable.")
+        var edit = Edit(source: URL(fileURLWithPath: "/synthetic.mov"), duration: 4)
+        edit.masks = [PrivacyMask(start: 1, end: 3, x: 0.25, y: 0.25, width: 0.5, height: 0.5)]
+        let scene = RenderScene(DeliveryPlatform.shorts.version(of: edit))
+        func brightness(_ y: Int, at time: Double) -> UInt8 {
+            let rendered = scene.frame(source, size: CGSize(width: 360, height: 640), time: time)
+            var pixel = [UInt8](repeating: 0, count: 4)
+            context.render(
+                rendered, toBitmap: &pixel, rowBytes: 4, bounds: CGRect(x: 180, y: y, width: 1, height: 1),
+                format: .RGBA8, colorSpace: CGColorSpaceCreateDeviceRGB())
+            return pixel[0]
+        }
+        for y in [520, 230] {
+            XCTAssertEqual(brightness(y, at: 0.5), 255)
+            XCTAssertEqual(brightness(y, at: 2), 0)
+        }
+    }
+
     func testGaussianSmoothsDetailsAndPreservesSurroundings() throws {
         let context = CIContext()
         var source = CIImage(color: .black).cropped(to: frame)

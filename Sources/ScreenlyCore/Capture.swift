@@ -83,6 +83,22 @@ public final class ScreenRecorder {
         }
     }
 
+    // Shared with window-only integration checks. Never enumerate other apps to recapture our own window.
+    func windowSource(_ window: SCWindow) -> CaptureSource? {
+        guard window.windowLayer == 0, window.frame.width >= 64, window.frame.height >= 64,
+            let app = window.owningApplication
+        else { return nil }
+        let title = window.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let name =
+            title.isEmpty || title == app.applicationName
+            ? app.applicationName : app.applicationName + " — " + title
+        let scale = SCContentFilter(desktopIndependentWindow: window).pointPixelScale
+        return CaptureSource(
+            kind: .window, name: name,
+            pixelSize: CaptureGeometry.outputSize(points: window.frame.size, scale: CGFloat(scale)),
+            number: window.windowID, process: app.processID, frame: window.frame, region: nil)
+    }
+
     public func sources() async throws -> [CaptureSource] {
         let available = try await content()
         let displays = available.displays.map { display in
@@ -94,18 +110,8 @@ public final class ScreenRecorder {
                 number: display.displayID, process: nil, frame: display.frame, region: nil)
         }
         let windows: [CaptureSource] = available.windows.compactMap { window in
-            guard window.windowLayer == 0, window.frame.width >= 64, window.frame.height >= 64,
-                let app = window.owningApplication, app.processID != getpid()
-            else { return nil }
-            let title = window.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            let name =
-                title.isEmpty || title == app.applicationName
-                ? app.applicationName : "\(app.applicationName) — \(title)"
-            let scale = SCContentFilter(desktopIndependentWindow: window).pointPixelScale
-            return CaptureSource(
-                kind: .window, name: name,
-                pixelSize: CaptureGeometry.outputSize(points: window.frame.size, scale: CGFloat(scale)),
-                number: window.windowID, process: app.processID, frame: window.frame, region: nil)
+            guard window.owningApplication?.processID != getpid() else { return nil }
+            return windowSource(window)
         }
         return displays.sorted { $0.number == CGMainDisplayID() && $1.number != CGMainDisplayID() }
             + windows.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
@@ -124,7 +130,9 @@ public final class ScreenRecorder {
 
     private func filter(for source: CaptureSource, cleanDesktop: Bool = false) async throws -> SCContentFilter {
         // Revalidate the selection after any countdown, device change or permission prompt.
-        let available = try await content()
+        let available =
+            try await source.process == getpid() && source.kind == .window
+            ? SCShareableContent.currentProcess : content()
         if source.kind == .window {
             guard
                 let window = available.windows.first(where: {

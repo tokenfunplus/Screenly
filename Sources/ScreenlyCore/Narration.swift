@@ -83,6 +83,8 @@ extension CoveSession {
         var lines = edit.narrationCues(at: playhead)
         guard !lines.isEmpty else { throw CreativeIssue.empty }
         guard translation != nil || voice != nil else { throw CreativeIssue.unsupported }
+        let speech = Glossary(project.glossary ?? [], spoken: true)
+        let spelling = Glossary(project.glossary ?? [])
         var audio = [Voiceover]()
         let directory = folder.appending(path: UUID().uuidString, directoryHint: .isDirectory)
         if voice != nil {
@@ -102,10 +104,12 @@ extension CoveSession {
                         """
                     lines[i].text = try await write(prompt, modelID: translation).split(whereSeparator: \.isNewline)
                         .joined(separator: " ")
+                    lines[i].text = spelling.replacing(lines[i].text)
                 }
                 if let voice {
-                    guard lines[i].text.unicodeScalars.count <= 480 else { throw CreativeIssue.input }
-                    let bytes = try await narration(lines[i].text, language: language, modelID: voice)
+                    let spoken = speech.replacing(lines[i].text)
+                    guard spoken.unicodeScalars.count <= 480 else { throw CreativeIssue.input }
+                    let bytes = try await narration(spoken, language: language, modelID: voice)
                     let url = directory.appending(path: "\(i).wav")
                     try bytes.write(to: url, options: .atomic)
                     audio.append(Voiceover(url: url, start: original.start, end: original.end))

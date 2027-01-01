@@ -60,6 +60,7 @@ public struct VideoStyle: Codable, Equatable, Sendable {
     public var showHalo = true
     public var showCaptions = true
     public var aspect: CanvasAspect?
+    public var detailPanel: Bool?
     public var preset: CameraPreset?
     public var curve: CameraCurve?
     public var cameraSpeed: Double?

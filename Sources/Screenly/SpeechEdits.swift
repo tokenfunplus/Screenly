@@ -6,6 +6,7 @@ struct SpeechEdits: View {
     @ObservedObject var editor: Editor
     @ObservedObject var cove: CoveSession
 
+    @State private var comparison: CutComparison?
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Label(L("AI speech edit"), systemImage: "scissors").font(.headline)
@@ -69,6 +70,15 @@ struct SpeechEdits: View {
                                             editor.seek(max(0, editor.edit.outputTime(at: cue.start) - 0.5))
                                         }.buttonStyle(.plain).monospacedDigit().foregroundStyle(Color.muted)
                                     }
+                                    Button(L("Compare this cut")) {
+                                        editor.pause()
+                                        comparison = CutComparison(
+                                            project: editor.project, pauses: editor.analysis?.silences ?? [],
+                                            line: item.id)
+                                        if comparison == nil {
+                                            studio.issue = L("This cut has no playable transition.")
+                                        }
+                                    }.buttonStyle(.link).disabled(editor.loadingAudio)
                                     Text(verbatim: cue.text).strikethrough(item.remove && edit.enabled)
                                         .fixedSize(horizontal: false, vertical: true)
                                 }
@@ -80,6 +90,8 @@ struct SpeechEdits: View {
                         .buttonStyle(CapsuleButton())
                 }
             }
+        }.sheet(isPresented: Binding(get: { comparison != nil }, set: { if !$0 { comparison = nil } })) {
+            if let comparison { ComparisonPlayer(pair: comparison) }
         }
     }
 }

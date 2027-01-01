@@ -11,7 +11,6 @@ struct CreativePanel: View {
     @State private var snapshot: Project?
     @State private var style = CutStyle.clean
     @State private var fillers = "um, uh, you know"
-    @State private var terms = ""
     @State private var faces = false
     @State private var maskCount: Int?
     @State private var cleanSpeech = true
@@ -34,6 +33,8 @@ struct CreativePanel: View {
         case 2: privacy
         default:
             montage
+            Divider()
+            CameraTools(studio: studio, editor: editor, cove: cove)
             Divider()
             assistant
             Divider()
@@ -99,7 +100,7 @@ struct CreativePanel: View {
                 let cues = try await cove.transcribe(
                     url: next.edit.source, modelID: studio.speechModel,
                     language: studio.speechLanguage, progress: feedback)
-                next.replaceCaptions(cues)
+                next.replaceCaptions(next.corrected(cues))
             }
             var decisions: SemanticEdit?
             if cleanSpeech && next.speechForEditing.spokenLines.count >= 2 {
@@ -220,7 +221,7 @@ struct CreativePanel: View {
             L(
                 "Scan sampled screen frames on this Mac for emails, phone numbers, tokens and private links. Include names below."
             ))
-        TextField(L("Names or phrases, separated by commas"), text: $terms, axis: .vertical)
+        TextField(L("Names or phrases, separated by commas"), text: $editor.privacyTerms, axis: .vertical)
         Toggle(L("Also mask faces on screen"), isOn: $faces)
         Text(
             L(
@@ -235,7 +236,8 @@ struct CreativePanel: View {
             maskCount = nil
             studio.runJob(L("Scanning frames locally")) {
                 let scanner = FrameReview(url: edit.source)
-                let list = terms.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+                let list = editor.privacyTerms.components(separatedBy: CharacterSet(charactersIn: ",\u{FF0C}\u{3001}"))
+                    .map { $0.trimmingCharacters(in: .whitespaces) }
                 let new = try await scanner.scan(edit: edit, faces: faces, terms: list) { [weak studio] value in
                     Task { @MainActor in studio?.fraction = value }
                 }
@@ -254,6 +256,7 @@ struct CreativePanel: View {
         }.buttonStyle(CapsuleButton(fill: .highlight, large: true))
         if let maskCount { Text(localizedFormat("Added %d masks", maskCount)) }
         Divider()
+        PrivacyReviewButton(studio: studio, editor: editor)
         PrivacyTools(editor: editor)
     }
 }

@@ -13,13 +13,13 @@ Open source for macOS
 # Record your screen. *Edit the transcript.*
 {: .headline }
 
-Make tutorials and product demos on your Mac. Cut false starts, add captions and export your video with the original recording intact.
+Turn a Mac recording into a tutorial and a vertical highlight. Compare speech cuts, plan camera moves and check for private details before you export.
 {: .intro }
 
 [Download for Mac](https://github.com/tokenfunplus/Screenly/releases/latest) [View source](https://github.com/tokenfunplus/Screenly)
 {: .actions }
 
-Screenly 0.3.0 · Apple silicon · macOS 15 or later · MIT license
+Screenly 0.4.0 · Apple silicon · macOS 15 or later · MIT license
 {: .requirements }
 
 ![Screenly editing a design workshop with three suggested cuts highlighted on the timeline](assets/editor.png)
@@ -32,10 +32,30 @@ Screenly 0.3.0 · Apple silicon · macOS 15 or later · MIT license
 {: #workflow }
 
 - **Capture what matters** Choose a display, window or area. Add a camera overlay, pause between steps or retake a section. Keep microphone and system audio on separate tracks.
-- **Edit by reading** Connect Cove to find false starts, repeats and filler. Cut a word or restore a whole line. Use the timeline to adjust the cut or return to a saved version.
-- **Export your work** Queue a full tutorial and a vertical highlight from one project. Export a captioned MP4, a short looping GIF or a separate SRT file.
+- **Edit by reading** Let Cove find false starts and repeats. Listen before and after a suggested cut, correct a name across the transcript or restore a word you want to keep.
+- **Export your work** Review captions, shortcuts and the final audio mix for private details. Export a single clip or prepare three versions in one batch.
 {: .steps }
 
+
+New in 0.4.0
+{: .edition }
+
+## One edit, three platforms
+{: #platforms }
+
+Choose **Export for platforms** to save any combination of these MP4s in a new folder. Include a timed SRT file for each version. Your project stays unchanged.
+{: .platform-intro }
+
+[![The same Screenly demo exported for YouTube, YouTube Shorts and Xiaohongshu](assets/platforms.png){: loading="lazy" }](assets/platforms.png)
+{: .platform-art }
+
+- *16:9* **YouTube** Keep the complete tutorial in landscape, with room to show the whole workspace.
+- *9:16* **YouTube Shorts** Pick up to 60 seconds around clicks and markers. Without recorded actions, the clip starts at the beginning.
+- *3:4* **Xiaohongshu** Keep the full edit in a taller frame. On wide recordings, both portrait layouts show the overview above a closer view of the action.
+{: .destinations }
+
+[See platform export settings →](https://github.com/tokenfunplus/Screenly/blob/main/Documentation/Rendering.md#export-one-or-more-versions)
+{: .platform-guide }
 
 ## Explore the Mac app
 {: #tour }
@@ -71,8 +91,18 @@ This example mirrors the highlighted cuts above. Select a line to restore it, th
 - **Removed** 6.3 s
 {: .demo-times aria-live="polite" }
 
-Auto cut reviews whole caption lines. To remove a word inside a line, select it in Transcript and check the timing. Each cut affects both sound and picture. Turn off AI cuts to compare the takes.
+In AI Cut, choose Compare this cut. Listen to the same passage with and without the suggested cut in a separate player. All other edits stay in place. In Transcript you can fine-tune the timing of a single word.
 {: .demo-hint }
+
+## Check what viewers can see and hear
+{: #privacy-review }
+
+- **Follow sensitive details** When you scroll or move a window, automatic masks follow matching text and faces. Hand-drawn masks stay fixed. Choose solid coverage for secrets.
+- **Review before export** Privacy review links screen matches, captions, visible shortcuts and brand text to the timeline. Optionally let Cove transcribe the final mix, including replacement narration. Check any skipped items yourself.
+{: .review-points }
+
+[How to review and mask a recording →](https://github.com/tokenfunplus/Screenly/blob/main/Documentation/Studio.md#check-and-deliver)
+{: .review-guide }
 
 ## What you can export
 {: #formats }
@@ -103,7 +133,7 @@ Cove is a separate Mac AI workspace from the same team, available at hicove.io. 
 ## What does Cove receive?
 {: .privacy-title }
 
-For AI tasks you request, Screenly sends audio, text or sampled screen frames to [Cove](https://www.hicove.io/) on this Mac. Transcription can include trimmed audio. Screen narration reads the original frames before any masks are applied.
+For AI tasks you request, Screenly sends audio, text or sampled frames to [Cove](https://www.hicove.io/) on this Mac. Camera planning can share numbered actions and caption excerpts. Transcription can include trimmed audio. Screen narration reads the original frames before masks are applied.
 {: .privacy }
 
 The local privacy scan applies a strong Gaussian blur to detected sensitive text. Face and manual masks start with solid coverage. You can switch each mask between blur and solid. Scanning can miss details and blur can leave text readable. Check the exported video, audio and subtitles before sharing.

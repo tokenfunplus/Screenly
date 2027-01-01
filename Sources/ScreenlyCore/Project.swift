@@ -12,6 +12,7 @@ public struct Project: Equatable, Codable, Sendable {
     public var semantic: SemanticEdit?
     public var manualCuts: [TimeSpan]?
     public var splits: [Double]?
+    public var glossary: [GlossaryTerm]?
 
     public init(edit: Edit) {
         self.edit = edit
