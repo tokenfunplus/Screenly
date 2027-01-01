@@ -2,7 +2,7 @@
 
 ## Product and interface
 
-- Build the macOS interface with SwiftUI and AppKit. Do not use raw HTML elements, browser controls or a web view for the app UI. Use Markdown and the site theme for public pages. Do not use native HTML elements or inline event handlers for the website UI. The theme head hook only loads the localization script.
+- Build the macOS interface with SwiftUI and AppKit. Do not use raw HTML elements, browser controls or a web view for the app UI. Use Markdown and the site theme for public pages. Do not use native HTML elements or inline event handlers for the website UI. The theme head hook loads local scripts for language selection and the product tour.
 - Use English for source, identifiers, comments, diagnostics, commits, documentation and site copy. Keep English localization keys. Preserve user text and the English, Simplified Chinese and Japanese interfaces. Encode translated values as Unicode escapes in Apple strings files.
 - Prefer the existing controls and design tokens. Preserve keyboard navigation, accessibility labels, sufficient contrast and the ability to review or undo AI cuts.
 
