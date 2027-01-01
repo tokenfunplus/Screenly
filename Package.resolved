@@ -1,0 +1,14 @@
+{
+  "originHash" : "ad3468bc5c9b15e70c80c978ee02bb5a58d7bbc00a7ae2c0f9ad4b09cf9edfb7",
+  "pins" : [
+    {
+      "identity" : "cove-sdk",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/tokenfunplus/cove-sdk.git",
+      "state" : {
+        "revision" : "95a9b42bbb133d53933223b7451369126352a603"
+      }
+    }
+  ],
+  "version" : 3
+}

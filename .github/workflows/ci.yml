@@ -1,0 +1,30 @@
+name: macOS
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test and package
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Show toolchain
+        run: |
+          xcodebuild -version
+          swift --version
+      - name: Test
+        run: make check
+      - name: Build and verify local app
+        run: |
+          make app
+          codesign --verify --strict dist/Screenly.app
+          git diff --exit-code -- Package.resolved
