@@ -19,7 +19,7 @@ Make tutorials and product demos on your Mac. Cut false starts, add captions and
 [Download for Mac](https://github.com/tokenfunplus/Screenly/releases/latest) [View source](https://github.com/tokenfunplus/Screenly)
 {: .actions }
 
-Apple silicon · macOS 15 or later · MIT license
+Screenly 0.3.0 · Apple silicon · macOS 15 or later · MIT license
 {: .requirements }
 
 ![Screenly editing a design workshop with three suggested cuts highlighted on the timeline](assets/editor.png)
@@ -31,9 +31,9 @@ Apple silicon · macOS 15 or later · MIT license
 ## From first take to final cut
 {: #workflow }
 
-- **Capture what matters** Pick a display, window or area. Record your voice and system audio separately or together. Use click highlights to guide the viewer.
-- **Edit by reading** Connect Cove to generate captions and find retakes, repeats and filler. Restore any line with a click. The timeline follows your choices.
-- **Export your work** Save a captioned MP4, a short looping GIF or an SRT file. Copy a description and chapters timed to the finished edit.
+- **Capture what matters** Choose a display, window or area. Add a camera overlay, pause between steps or retake a section. Keep microphone and system audio on separate tracks.
+- **Edit by reading** Connect Cove to find false starts, repeats and filler. Cut a word or restore a whole line. Use the timeline to adjust the cut or return to a saved version.
+- **Export your work** Queue a full tutorial and a vertical highlight from one project. Export a captioned MP4, a short looping GIF or a separate SRT file.
 {: .steps }
 
 
@@ -52,7 +52,7 @@ Apple silicon · macOS 15 or later · MIT license
 Select a display, a window or an area at least 64 × 64 points. Check the preview before you start. For an existing clip, drag the movie onto Screenly.
 {: .panel-first }
 
-Turn on system audio, microphone narration or both. Use the menu bar timer to stop. The original H.264 movie stays in ~/Movies/Screenly.
+Choose 30 or 60 fps, mark important moments and draw arrows while recording. Stop from the menu bar. Your original movie stays in ~/Movies/Screenly.
 {: .panel-next }
 
 ## Try a 36-second edit
@@ -71,13 +71,13 @@ This example mirrors the highlighted cuts above. Select a line to restore it, th
 - **Removed** 6.3 s
 {: .demo-times aria-live="polite" }
 
-In the app, Auto cut classifies whole caption lines. Screenly applies the matching audio and video cuts to the preview. A mistake inside a retained line cannot be removed separately. Disable AI cuts to compare with the original.
+Auto cut reviews whole caption lines. To remove a word inside a line, select it in Transcript and check the timing. Each cut affects both sound and picture. Turn off AI cuts to compare the takes.
 {: .demo-hint }
 
 ## What you can export
 {: #formats }
 
-- **MP4** A video with recorded sound and any visible captions burned in. Up to 30 fps and 3,840 pixels on the long edge.
+- **MP4** Queue H.264 or HEVC video with mixed audio and visible captions. Choose up to 60 fps and a maximum long edge of 3,840 pixels.
 - **GIF** A silent loop for an issue or a short demo. Trim to 30 seconds or less. Up to 720 pixels on the long edge at 10 fps.
 - **SRT** A separate subtitle file with timings adjusted to the edited video. Generate and review captions first.
 {: .formats }
@@ -88,34 +88,34 @@ In the app, Auto cut classifies whole caption lines. Screenly applies the matchi
 Screenly is a standalone, open-source Mac app. You can record, import, trim, remove pauses, style and export without installing Cove or creating an account.
 {: .independent }
 
-Cove is a separate AI workspace for Mac from the same team. Get it at hicove.io. Screenly connects to the running Cove app through the Cove SDK for transcription, AI Cut and AI Notes. Models are installed in Cove and are not included in the Screenly download.
+Cove is a separate Mac AI workspace from the same team, available at hicove.io. Screenly uses the Cove SDK for captions, editing and translation. Install the models in Cove. Voice synthesis, image understanding and word timing require a Cove build that offers the corresponding Desktop apps permissions.
 {: .relation }
 
 [Get Cove at hicove.io ↗](https://www.hicove.io/#download) [Explore the Cove SDK ↗](https://github.com/tokenfunplus/cove-sdk#desktop-apps)
 {: .cove-links }
 
 - **Install models** Open Cove on this Mac. Under On this Mac, install a transcription model for captions and a chat model for edits and notes.
-- **Create a code** Open Settings → General → Desktop apps in Cove. Name the connection Screenly, enable Audio transcription and create a one-time code.
-- **Connect Screenly** Choose Connect Cove in Screenly, enter the code within five minutes and select the two models. Keep Cove running. Revoke the connection in Cove at any time.
+- **Create a code** In Cove, open Settings → General → Desktop apps. Name the connection Screenly, enable Audio transcription and any other tools you need, then create a code.
+- **Connect Screenly** Enter the code in Connect Cove within five minutes. Keep Cove running. A compatible build can dub English, Chinese and Japanese with installed voices. Word timing requires macOS 26 and an installed speech language.
 {: .pair }
 
 
-## What stays on your Mac?
+## What does Cove receive?
 {: .privacy-title }
 
-Record, trim and export without an account. Optional AI features use [Cove](https://www.hicove.io/) and models installed on the same Mac. Screenly sends audio and transcript text to the local service. Video frames stay in Screenly.
+For AI tasks you request, Screenly sends audio, text or sampled screen frames to [Cove](https://www.hicove.io/) on this Mac. Transcription can include trimmed audio. Screen narration reads the original frames before any masks are applied.
 {: .privacy }
 
-Cove needs a build with Desktop apps support. Transcription includes audio from trimmed sections. AI Cut works on whole caption lines, so review each cut before sharing.
+The local privacy scan applies a strong Gaussian blur to detected sensitive text. Face and manual masks start with solid coverage. You can switch each mask between blur and solid. Scanning can miss details and blur can leave text readable. Check the exported video, audio and subtitles before sharing.
 {: .details }
 
 ### Where your files go
 {: .storage-title }
 
-Originals stay in ~/Movies/Screenly. Screenly saves project metadata, captions, click coordinates and notes as unencrypted JSON under ~/Library/Application Support/Screenly/Projects. Deleting the app leaves these files on your Mac.
+Recordings stay in ~/Movies/Screenly. Unencrypted projects, history and narration are stored under ~/Library/Application Support/Screenly. Cached transcripts and waveforms live in ~/Library/Caches/Screenly. Removing the app leaves these files in place.
 {: .storage }
 
-[Set up local AI →](https://github.com/tokenfunplus/Screenly/blob/main/Documentation/Guide.md#use-cove) [Read about local data →](https://github.com/tokenfunplus/Screenly/blob/main/Documentation/Guide.md#local-data)
+[Set up local AI →](https://github.com/tokenfunplus/Screenly/blob/main/Documentation/Studio.md#set-up-local-models) [Read about local data →](https://github.com/tokenfunplus/Screenly/blob/main/Documentation/Guide.md#local-data)
 {: .links }
 
 [Download Screenly for Mac](https://github.com/tokenfunplus/Screenly/releases/latest)

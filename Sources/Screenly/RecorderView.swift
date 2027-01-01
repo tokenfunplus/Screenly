@@ -20,6 +20,7 @@ extension CaptureKind {
 
 struct RecorderView: View {
     @ObservedObject var studio: Studio
+    @State private var options = false
 
     var body: some View {
         VStack(spacing: 32) {
@@ -27,7 +28,10 @@ struct RecorderView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     Group {
                         if let selected = studio.selection {
-                            SourceStill(recorder: studio.recorder, source: selected).id(selected.id)
+                            SourceStill(
+                                recorder: studio.recorder, source: selected,
+                                cleanDesktop: studio.captureOptions.cleanDesktop
+                            ).id(selected.id + String(studio.captureOptions.cleanDesktop))
                         } else {
                             RecorderArtwork(mode: studio.mode)
                         }
@@ -59,8 +63,18 @@ struct RecorderView: View {
     }
 
     private var controls: some View {
-        VStack(alignment: .leading, spacing: 21) {
-            Text(L("New recording")).font(.system(size: 28, weight: .semibold))
+        VStack(alignment: .leading, spacing: 15) {
+            HStack {
+                Text(L("New recording")).font(.system(size: 26, weight: .semibold))
+                Spacer()
+                Button {
+                    options.toggle()
+                } label: {
+                    Image(systemName: "slider.horizontal.3").font(.title3).frame(width: 36, height: 32)
+                }
+                .buttonStyle(.plain).accessibilityLabel(L("Recording options")).help(L("Recording options"))
+                .popover(isPresented: $options, arrowEdge: .trailing) { RecordingPreferences(studio: studio) }
+            }
             HStack(spacing: 8) {
                 ForEach(CaptureKind.allCases, id: \.rawValue) { mode in
                     let selected = studio.mode == mode
@@ -94,7 +108,8 @@ struct RecorderView: View {
                     if let selection = studio.selection {
                         Text(selection.name).lineLimit(1).truncationMode(.middle)
                         Spacer(minLength: 4)
-                        Text(selection.sizeLabel).font(.caption.monospacedDigit()).foregroundStyle(Color.muted)
+                        Text(studio.captureOptions.resolution.sizeLabel(selection)).font(.caption.monospacedDigit())
+                            .foregroundStyle(Color.muted)
                     } else {
                         Text(
                             studio.mode == .region
@@ -109,7 +124,9 @@ struct RecorderView: View {
                 .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.hairline))
                 .contentShape(Rectangle())
             }.buttonStyle(.plain)
-            VStack(spacing: 16) {
+            VStack(spacing: 12) {
+                option(L("Camera"), icon: "video", enabled: $studio.captureOptions.camera)
+                    .help(L("Save a separate camera movie for picture in picture."))
                 option(L("Microphone"), icon: "mic", enabled: $studio.microphone)
                 option(L("System audio"), icon: "speaker.wave.2", enabled: $studio.systemAudio)
                     .help(L("System audio can include sounds outside the selected area."))
@@ -130,7 +147,7 @@ struct RecorderView: View {
                 } label: {
                     Label(L("Movies / Screenly"), systemImage: "folder")
                 }.buttonStyle(.plain).help(L("Show recordings in Finder"))
-                Text(L("Click the menu bar timer to stop recording.")).font(.caption)
+                Text(L("Menu bar timer · Click to stop, right-click for controls.")).font(.caption)
             }.foregroundStyle(Color.muted).frame(maxWidth: .infinity)
         }
     }
@@ -145,6 +162,13 @@ struct RecorderView: View {
     }
 }
 
+extension RecordingResolution {
+    func sizeLabel(_ source: CaptureSource) -> String {
+        let size = size(for: source.pixelSize)
+        return "\(Int(size.width)) × \(Int(size.height))"
+    }
+}
+
 extension CaptureSource {
     var sizeLabel: String { "\(Int(pixelSize.width)) × \(Int(pixelSize.height))" }
 }
@@ -152,6 +176,7 @@ extension CaptureSource {
 private struct SourceStill: View {
     let recorder: ScreenRecorder
     let source: CaptureSource
+    let cleanDesktop: Bool
     @State private var image: CGImage?
     @State private var loading = true
     @State private var refresh = 0
@@ -180,7 +205,7 @@ private struct SourceStill: View {
             }
             .task(id: refresh) {
                 loading = true
-                let result = try? await recorder.preview(of: source)
+                let result = try? await recorder.preview(of: source, cleanDesktop: cleanDesktop)
                 if !Task.isCancelled {
                     image = result
                     loading = false

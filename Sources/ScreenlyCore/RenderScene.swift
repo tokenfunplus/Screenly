@@ -1,6 +1,8 @@
 import CoreImage.CIFilterBuiltins
+import CoreMedia
 import CoreText
 import Foundation
+import Vision
 
 /// Immutable edit data and thread-safe artwork caches shared by AVFoundation's rendering workers.
 final class RenderScene: @unchecked Sendable {
@@ -11,43 +13,89 @@ final class RenderScene: @unchecked Sendable {
     private let art = NSCache<NSString, CIImage>()
     private let cacheLock = NSLock()
 
-    init(_ edit: Edit) {
+    private let ranges: [PlaybackRange]
+    let videoTail: Renderer.VideoTail?
+    private let focusEvents: [PointerSample]
+    private let keyframes: [ZoomKeyframe]
+    private let masks: [PrivacyMask]
+    private let drawings: [CaptureDrawing]
+    private let shortcuts: [Caption]
+    private let wallpaper: CIImage?
+    private let logo: CIImage?
+
+    init(_ edit: Edit, videoTail: Renderer.VideoTail? = nil) {
         style = edit.style
-        // Project only visible clicks onto the finished movie. A click in a removed pause
-        // must never zoom the following shot or emit a ring at the splice.
-        var events: [PointerSample] = []
-        var titles: [Caption] = []
-        var offset = 0.0
+        self.videoTail = videoTail
+        let projected = edit.playbackRanges
+        // Compare frames to the same rounded splice times used by AVMutableComposition.
+        ranges = projected.map {
+            PlaybackRange(span: $0.span, outputStart: Renderer.mediaTime($0.outputStart).seconds, rate: $0.rate)
+        }
+        func project(_ time: Double) -> Double? {
+            let index = projected.lowerIndex { $0.span.end > time }
+            guard index < projected.count, projected[index].span.start <= time else { return nil }
+            return projected[index].output(at: time)
+        }
+        func translate(_ point: PointerSample) -> PointerSample? {
+            guard let time = project(point.time) else { return nil }
+            return PointerSample(time: time, x: point.x, y: point.y)
+        }
+        clicks = edit.clicks.compactMap(translate).sorted { $0.time < $1.time }
         var moves: [PointerSample] = []
-        var index = 0
-        for span in edit.kept {
-            // The capture session emits motion in chronological order. Keep only points
-            // in retained ranges and put a break at every cut to avoid interpolating over it.
-            while index < edit.motion.count, edit.motion[index].time < span.end {
-                let point = edit.motion[index]
-                index += 1
-                if point.time >= span.start {
-                    moves.append(PointerSample(time: offset + point.time - span.start, x: point.x, y: point.y))
-                }
+        var next = 0
+        for (i, range) in projected.enumerated() {
+            let span = range.span
+            while next < edit.motion.count && edit.motion[next].time < span.end {
+                let point = edit.motion[next]
+                next += 1
+                guard point.time >= span.start else { continue }
+                moves.append(PointerSample(time: range.output(at: point.time), x: point.x, y: point.y))
             }
-            if !moves.isEmpty {
-                moves.append(PointerSample(time: offset + span.duration, x: -1, y: -1))
+            if !moves.isEmpty && (i + 1 == projected.count || projected[i + 1].span.start > span.end) {
+                moves.append(PointerSample(time: range.outputEnd, x: -1, y: -1))
             }
-            for point in edit.clicks where point.time >= span.start && point.time < span.end {
-                events.append(PointerSample(time: offset + point.time - span.start, x: point.x, y: point.y))
-            }
-            for line in edit.captions where line.end > span.start && line.start < span.end {
-                titles.append(
-                    Caption(
-                        start: offset + max(line.start, span.start) - span.start,
-                        end: offset + min(line.end, span.end) - span.start, text: line.text))
-            }
-            offset += span.duration
         }
         motion = moves
-        clicks = events.sorted { $0.time < $1.time }
-        captions = titles.sorted { $0.start < $1.start }
-        art.countLimit = 16
+        var targets = clicks + (edit.capture?.focus ?? []).compactMap(translate)
+        if edit.style.preset == .tutorial {
+            // Follow deliberate pointer stops, discarding jitter and brief travel between controls.
+            var last: PointerSample?
+            for i in moves.indices {
+                let point = moves[i]
+                guard point.x >= 0, point.time - (last?.time ?? -2) > 1.2 else { continue }
+                if let last, hypot(last.x - point.x, last.y - point.y) < 0.12 { continue }
+                let j = moves.lowerIndex { $0.time >= point.time + 0.3 }
+                guard j == moves.count || (moves[j].x >= 0 && hypot(moves[j].x - point.x, moves[j].y - point.y) < 0.035)
+                else { continue }
+                targets.append(point)
+                last = point
+            }
+        }
+        focusEvents = targets.sorted { $0.time < $1.time }
+        keyframes = (edit.keyframes ?? []).compactMap { key in
+            guard let time = project(key.time) else { return nil }
+            return ZoomKeyframe(time: time, x: key.x, y: key.y, zoom: key.zoom)
+        }.sorted { $0.time < $1.time }
+        captions = edit.captions.sorted { $0.start < $1.start }
+        // A solid mask must stay opaque even if an automatic text blur overlaps it.
+        let regions = edit.masks ?? []
+        masks = regions.filter { $0.effect == .gaussian } + regions.filter { $0.effect != .gaussian }
+        drawings = edit.capture?.drawings ?? []
+        shortcuts = edit.capture?.shortcuts ?? []
+        func artwork(_ url: URL?) -> CIImage? {
+            guard let url, url.isFileURL else { return nil }
+            return CIImage(contentsOf: url, options: [.applyOrientationProperty: true])
+        }
+        wallpaper = artwork(edit.style.wallpaper)
+        logo = artwork(edit.style.watermark)
+        art.countLimit = 24
+        art.totalCostLimit = 96 * 1024 * 1024
+    }
+
+    func sourceTime(at time: Double) -> Double {
+        let i = max(0, ranges.lowerIndex { $0.outputStart > time } - 1)
+        guard i < ranges.count else { return 0 }
+        return ranges[i].span.start + (time - ranges[i].outputStart) * ranges[i].rate
     }
 
     /// Position at the frame timestamp, interpolated only during continuous movement.
@@ -79,37 +127,74 @@ final class RenderScene: @unchecked Sendable {
 
     /// Ease in before each click and blend destinations when clicks arrive in rapid succession.
     func camera(at time: Double) -> (zoom: Double, focus: CGPoint) {
+        func ease(_ value: Double) -> Double {
+            let t = max(0, min(1, value))
+            switch style.curve ?? .smooth {
+            case .smooth: return t * t * (3 - 2 * t)
+            case .linear: return t
+            case .gentle: return t * t * t * (t * (t * 6 - 15) + 10)
+            }
+        }
+        let rate = max(0.4, min(2.5, style.cameraSpeed ?? 1))
+        let cinematic = style.preset == .cinematic
+        let before = (cinematic ? 0.95 : 0.52) / rate
+        let after = (cinematic ? 1.45 : 0.86) / rate
+        let hold = (style.preset == .tutorial ? 2.2 : 1.34)
+        let first = style.zoom > 1 ? focusEvents.lowerIndex { $0.time > time - hold - after } : focusEvents.endIndex
         var total = 0.0
         var intensity = 0.0
         var focus = CGPoint.zero
-        func ease(_ value: Double) -> Double {
-            let t = max(0, min(1, value))
-            return t * t * (3 - 2 * t)
+        for click in focusEvents[first...] {
+            let age = time - click.time
+            if age < -before { break }
+            let envelope = ease((age + before) / (before + 0.03)) * ease((hold + after - age) / after)
+            let weight = envelope * exp((cinematic ? -1.2 : -2.5) * age)
+            total += weight
+            intensity = max(intensity, envelope)
+            focus.x += click.x * weight
+            focus.y += (1 - click.y) * weight
         }
-        if style.zoom > 1 {
-            for click in clicks {
-                let age = time - click.time
-                if age < -0.52 { break }
-                if age >= 2.2 { continue }
-                let envelope = ease((age + 0.52) / 0.55) * ease((2.2 - age) / 0.86)
-                // Favor the latest click without abruptly jumping from the preceding target.
-                let weight = envelope * exp(-2.5 * age)
-                total += weight
-                intensity = max(intensity, envelope)
-                focus.x += click.x * weight
-                focus.y += (1 - click.y) * weight
-            }
+        func anchor(_ value: CGFloat) -> CGFloat { total > 0 ? min(1, max(0, value / total * 1.5 - 0.25)) : 0.5 }
+        var point = CGPoint(x: anchor(focus.x), y: anchor(focus.y))
+        var zoom = 1 + intensity * (style.zoom - 1)
+        // Nearby manual keyframes interpolate, isolated keyframes ease in and return to the automatic camera.
+        let next = keyframes.lowerIndex { $0.time > time }
+        let a = next > 0 ? keyframes[next - 1] : nil
+        let b = next < keyframes.count ? keyframes[next] : nil
+        func mix(_ from: Double, _ to: Double, _ t: Double) -> Double { from + (to - from) * t }
+        if let a, let b, b.time - a.time < 4.0 {
+            let f = ease((time - a.time) / (b.time - a.time))
+            zoom = mix(a.zoom, b.zoom, f)
+            point = CGPoint(x: mix(a.x, b.x, f), y: 1 - mix(a.y, b.y, f))
+        } else if let key = [a, b].compactMap({ $0 }).min(by: { abs(time - $0.time) < abs(time - $1.time) }) {
+            let f = ease((1.8 - abs(time - key.time)) / min(1.6, max(after, before)))
+            zoom = mix(zoom, key.zoom, f)
+            point = CGPoint(x: mix(point.x, key.x, f), y: mix(point.y, 1 - key.y, f))
         }
-        guard total > 0 else { return (1, .zero) }
-        func anchor(_ value: CGFloat) -> CGFloat { min(1, max(0, value / total * 1.5 - 0.25)) }
-        return (1 + intensity * (style.zoom - 1), CGPoint(x: anchor(focus.x), y: anchor(focus.y)))
+        return (min(4, max(1, zoom)), CGPoint(x: max(0, min(1, point.x)), y: max(0, min(1, point.y))))
     }
 
-    func frame(_ image: CIImage, size: CGSize, time: Double) -> CIImage {
+    func frame(_ original: CIImage, size: CGSize, time: Double, cameraImage: CIImage? = nil) -> CIImage {
         let canvas = CGRect(origin: .zero, size: size)
         let edge = min(size.width, size.height)
-        let inset = style.backdrop == .none ? 0 : max(0, min(style.inset, 0.18))
-        let window = canvas.insetBy(dx: size.width * inset, dy: size.height * inset)
+        let inset = style.backdrop == .none && wallpaper == nil ? 0 : max(0, min(style.inset, 0.18))
+        let available = canvas.insetBy(dx: size.width * inset, dy: size.height * inset)
+        let sourceTime = sourceTime(at: time)
+        // Masks and drawings follow the extended picture. Captions stay on the audio clock.
+        let pictureTime: Double
+        if let tail = videoTail, time >= tail.range.start.seconds {
+            let start = tail.range.start.seconds
+            let elapsed = (time - start) * tail.range.duration.seconds / tail.length.seconds
+            pictureTime = self.sourceTime(at: start + elapsed)
+        } else {
+            pictureTime = sourceTime
+        }
+        let image = annotate(original, sourceTime: pictureTime)
+        let fit = min(available.width / image.extent.width, available.height / image.extent.height)
+        let fitted = CGSize(width: image.extent.width * fit, height: image.extent.height * fit)
+        let window = CGRect(
+            x: available.midX - fitted.width / 2, y: available.midY - fitted.height / 2,
+            width: fitted.width, height: fitted.height)
         let (zoom, focus) = camera(at: time)
         let x = window.minX - window.width * (zoom - 1) * focus.x
         let y = window.minY - window.height * (zoom - 1) * focus.y
@@ -123,22 +208,30 @@ final class RenderScene: @unchecked Sendable {
             let center = CGPoint(
                 x: x + window.width * zoom * pointer.x,
                 y: y + window.height * zoom * (1 - pointer.y))
-            let tint = CIColor(red: 1, green: 0.85, blue: 0.36, alpha: pointer.opacity * 0.32)
+            let rgb: (CGFloat, CGFloat, CGFloat)
+            switch style.pointerColor ?? .gold {
+            case .gold: rgb = (1, 0.85, 0.36)
+            case .violet: rgb = (0.65, 0.48, 1)
+            case .mint: rgb = (0.12, 1, 0.78)
+            case .white: rgb = (1, 1, 1)
+            }
+            let tint = CIColor(red: rgb.0, green: rgb.1, blue: rgb.2, alpha: pointer.opacity * 0.32)
             let gradient = CIFilter.radialGradient()
             gradient.center = center
-            gradient.radius0 = Float(edge * 0.022)
-            gradient.radius1 = Float(edge * 0.032)
+            gradient.radius0 = Float(edge * 0.022 * (style.pointerScale ?? 1))
+            gradient.radius1 = Float(edge * 0.032 * (style.pointerScale ?? 1))
             gradient.color0 = tint
             gradient.color1 = .clear
             if let glow = gradient.outputImage { result = glow.composited(over: result).cropped(to: window) }
         }
         if style.showClicks, let stamp = Self.ring {
-            for click in clicks {
+            let first = clicks.lowerIndex { $0.time > time - 0.55 }
+            for click in clicks[first...] {
                 let age = time - click.time
                 if age < 0 { break }
                 if age >= 0.55 { continue }
                 let fade = 1 - age / 0.55
-                let scale = edge * (0.025 + 0.058 * (1 - fade * fade)) / stamp.extent.width
+                let scale = edge * (style.pointerScale ?? 1) * (0.025 + 0.058 * (1 - fade * fade)) / stamp.extent.width
                 let point = CGPoint(x: x + window.width * zoom * click.x, y: y + window.height * zoom * (1 - click.y))
                 let pulse = stamp.transformed(
                     by: CGAffineTransform(translationX: point.x, y: point.y)
@@ -149,8 +242,8 @@ final class RenderScene: @unchecked Sendable {
             }
         }
         let key = "\(size.width)x\(size.height)"
-        if inset > 0 {
-            let radius = min(edge * 0.018, edge * inset)
+        if inset > 0 || !window.equalTo(canvas) || wallpaper != nil {
+            let radius = min(edge * (style.cornerRadius ?? 0.018), edge * inset)
             let backdrop = cached("bg-\(key)") { background(canvas: canvas, window: window, radius: radius) }
             let mask = CIFilter.roundedRectangleGenerator()
             mask.extent = window
@@ -164,14 +257,46 @@ final class RenderScene: @unchecked Sendable {
                 result = blend.outputImage ?? result
             }
         }
-        if style.showCaptions, let line = captions.first(where: { $0.start <= time && time < $0.end }),
-            let overlay = cached(
-                "caption-\(key)-\(line.start)-\(line.text)",
-                make: {
-                    Self.caption(line.text, in: window)
-                })
+        if let cameraImage, style.showCamera != false {
+            result = cameraOverlay(cameraImage, canvas: canvas, time: time).composited(over: result)
+        }
+        if let logo {
+            let maxSize = edge * 0.18
+            let scale = maxSize / max(logo.extent.width, logo.extent.height)
+            let mark = logo.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+            result = place(
+                mark, x: size.width - edge * 0.04 - mark.extent.width, y: size.height - edge * 0.04 - mark.extent.height
+            ).composited(over: result)
+        }
+        if let text = style.brand, !text.isEmpty,
+            let brand = cached(
+                "brand-\(key)", make: { Self.caption(text, in: canvas, style: VideoStyle(), factor: 0.68) })
         {
-            result = overlay.composited(over: result)
+            result = place(brand, x: edge * 0.04, y: size.height - edge * 0.04 - brand.extent.height).composited(
+                over: result)
+        }
+        if style.showShortcuts != false,
+            let keyHit = shortcuts.last(where: { $0.start <= sourceTime && sourceTime < $0.end }),
+            let badge = cached(
+                "shortcut-\(key)-\(keyHit.text)",
+                make: { Self.caption(keyHit.text, in: canvas, style: VideoStyle(), factor: 0.88) })
+        {
+            result = place(badge, x: edge * 0.04, y: edge * 0.18).composited(over: result)
+        }
+        let i = captions.lowerIndex { $0.start > sourceTime } - 1
+        if style.showCaptions, i >= 0, sourceTime < captions[i].end {
+            let line = captions[i]
+            if var overlay = cached(
+                "caption-\(key)-\(line.start)-\(line.text)", make: { Self.caption(line.text, in: canvas, style: style) }
+            ) {
+                if style.animateCaptions == true {
+                    let alpha = min(1, max(0, min(sourceTime - line.start, line.end - sourceTime) / 0.14))
+                    overlay = overlay.transformed(by: .init(translationX: 0, y: -edge * 0.02 * (1 - alpha)))
+                        .applyingFilter(
+                            "CIColorMatrix", parameters: ["inputAVector": CIVector(x: 0, y: 0, z: 0, w: alpha)])
+                }
+                result = overlay.composited(over: result)
+            }
         }
         return result.cropped(to: canvas)
     }
@@ -182,7 +307,7 @@ final class RenderScene: @unchecked Sendable {
         defer { cacheLock.unlock() }
         if let image = art.object(forKey: key as NSString) { return image }
         guard let image = make() else { return nil }
-        art.setObject(image, forKey: key as NSString)
+        art.setObject(image, forKey: key as NSString, cost: Int(image.extent.width * image.extent.height * 4))
         return image
     }
 
@@ -214,12 +339,28 @@ final class RenderScene: @unchecked Sendable {
                     gradient, start: CGPoint(x: 0, y: canvas.height),
                     end: CGPoint(x: canvas.width, y: 0), options: [])
             }
+            if let wallpaper {
+                let scale = max(canvas.width / wallpaper.extent.width, canvas.height / wallpaper.extent.height)
+                let art = wallpaper.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+                let positioned = place(
+                    art, x: canvas.midX - art.extent.width / 2, y: canvas.midY - art.extent.height / 2)
+                if let bitmap = Self.context.createCGImage(positioned, from: canvas) {
+                    context.draw(bitmap, in: canvas)
+                }
+            }
             context.setShadow(
                 offset: CGSize(width: 0, height: -radius * 0.8), blur: radius * 2,
-                color: CGColor(gray: 0, alpha: 0.58))
+                color: CGColor(gray: 0, alpha: style.shadowStrength ?? 0.58))
             context.setFillColor(CGColor(gray: 0, alpha: 1))
             context.addPath(CGPath(roundedRect: window, cornerWidth: radius, cornerHeight: radius, transform: nil))
             context.fillPath()
+            if let width = style.border, width > 0 {
+                context.setShadow(offset: .zero, blur: 0, color: nil)
+                context.setLineWidth(width * min(canvas.width, canvas.height) * 2)
+                context.setStrokeColor(CGColor(gray: 1, alpha: 0.85))
+                context.addPath(CGPath(roundedRect: window, cornerWidth: radius, cornerHeight: radius, transform: nil))
+                context.strokePath()
+            }
         }
     }
 
@@ -237,23 +378,25 @@ final class RenderScene: @unchecked Sendable {
 
     /// Draw only the subtitle plate. Rasterizing this small overlay once per cue keeps
     /// typography identical in the preview, exported movie and animated GIF.
-    private static func caption(_ text: String, in window: CGRect) -> CIImage? {
+    private static func caption(_ text: String, in window: CGRect, style: VideoStyle, factor: Double = 1) -> CIImage? {
         let size = window.size
         let short = min(size.width, size.height)
         let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !value.isEmpty else { return nil }
-        var em = short * 0.048
+        var em = short * 0.048 * (style.captionScale ?? 1) * factor
         var lines: [CTLine] = []
         var width = CGFloat.zero
         repeat {
             lines.removeAll()
             width = 0
-            let font = CTFontCreateWithName("HelveticaNeue-Medium" as CFString, em, nil)
+            let font = CTFontCreateWithName((style.captionFace ?? .sans).rawValue as CFString, em, nil)
             let string = NSAttributedString(
                 string: value,
                 attributes: [
                     .init(kCTFontAttributeName as String): font,
                     .init(kCTForegroundColorAttributeName as String): CGColor(gray: 1, alpha: 1),
+                    .init(kCTStrokeColorAttributeName as String): CGColor(gray: 0, alpha: 1),
+                    .init(kCTStrokeWidthAttributeName as String): style.captionOutline == true ? -3.5 : 0,
                 ])
             let setter = CTTypesetterCreateWithAttributedString(string)
             var index = 0
@@ -273,7 +416,7 @@ final class RenderScene: @unchecked Sendable {
             height: ceil(spacing * CGFloat(lines.count) + em * 0.55))
         guard plate.height <= size.height else { return nil }
         return bitmap(plate) { context in
-            context.setFillColor(CGColor(gray: 0.035, alpha: 0.84))
+            context.setFillColor(CGColor(gray: 0.035, alpha: style.captionPlate ?? 0.84))
             context.addPath(
                 CGPath(
                     roundedRect: CGRect(origin: .zero, size: plate),
@@ -288,5 +431,175 @@ final class RenderScene: @unchecked Sendable {
             by: CGAffineTransform(
                 translationX: round(window.midX - plate.width / 2),
                 y: round(window.minY + short * 0.04)))
+    }
+}
+
+extension RenderScene {
+    static let context = CIContext(options: [.cacheIntermediates: false])
+
+    private func place(_ image: CIImage, x: Double, y: Double) -> CIImage {
+        image.transformed(by: .init(translationX: x - image.extent.minX, y: y - image.extent.minY))
+    }
+
+    private func annotate(_ original: CIImage, sourceTime: Double) -> CIImage {
+        let bounds = original.extent
+        var image = original
+        func point(_ p: CGPoint) -> CGPoint {
+            CGPoint(x: p.x * bounds.width, y: (1 - p.y) * bounds.height)
+        }
+        for (i, drawing) in drawings.enumerated() where drawing.start <= sourceTime && sourceTime < drawing.end {
+            guard let first = drawing.points.first, let last = drawing.points.last else { continue }
+            let a = point(first)
+            let b = point(last)
+            let rect = CGRect(x: min(a.x, b.x), y: min(a.y, b.y), width: abs(a.x - b.x), height: abs(a.y - b.y))
+            if drawing.kind == .blur {
+                let area = rect.offsetBy(dx: bounds.minX, dy: bounds.minY).intersection(bounds)
+                if area.width > 0, area.height > 0 {
+                    let blur = image.cropped(to: area).clampedToExtent().applyingGaussianBlur(sigma: 22).cropped(
+                        to: area)
+                    image = blur.composited(over: image)
+                }
+                continue
+            }
+            let key = "draw-\(i)-\(bounds.width)-\(bounds.height)"
+            if let art = cached(
+                key,
+                make: {
+                    Self.bitmap(bounds.size) { cg in
+                        let unit = min(bounds.width, bounds.height) / 540
+                        cg.setLineCap(.round)
+                        cg.setLineJoin(.round)
+                        cg.setLineWidth(3.5 * unit)
+                        cg.setStrokeColor(CGColor(srgbRed: 1, green: 0.28, blue: 0.29, alpha: 1))
+                        switch drawing.kind {
+                        case .pen:
+                            cg.addLines(between: drawing.points.map(point))
+                            cg.strokePath()
+                        case .arrow:
+                            cg.move(to: a)
+                            cg.addLine(to: b)
+                            let angle = atan2(b.y - a.y, b.x - a.x)
+                            for delta in [-0.5, 0.5] {
+                                cg.move(to: b)
+                                cg.addLine(
+                                    to: CGPoint(
+                                        x: b.x - 17 * unit * cos(angle + delta), y: b.y - 17 * unit * sin(angle + delta)
+                                    ))
+                            }
+                            cg.strokePath()
+                        case .box: cg.stroke(rect)
+                        case .spotlight:
+                            cg.setFillColor(CGColor(gray: 0, alpha: 0.64))
+                            cg.fill(CGRect(origin: .zero, size: bounds.size))
+                            cg.clear(rect)
+                        case .blur: break
+                        }
+                    }
+                })
+            {
+                image = place(art, x: bounds.minX, y: bounds.minY).composited(over: image)
+            }
+        }
+        // Blur in source pixels before camera movement and output scaling.
+        for mask in masks where mask.start <= sourceTime && sourceTime < mask.end {
+            let rect = CGRect(
+                x: bounds.minX + mask.x * bounds.width, y: bounds.maxY - (mask.y + mask.height) * bounds.height,
+                width: mask.width * bounds.width, height: mask.height * bounds.height
+            )
+            .insetBy(dx: -2, dy: -2).integral.intersection(bounds)
+            guard !rect.isNull && !rect.isEmpty else { continue }
+            if mask.effect == .gaussian {
+                image = Self.concealText(in: image, area: rect)
+            } else {
+                image = CIImage(color: .black).cropped(to: rect).composited(over: image)
+            }
+        }
+        return image
+    }
+
+    /// Blur every pixel inside the detection. Feather only outside the padded rectangle.
+    /// Scale the radius with the line height so the same text stays soft on Retina captures.
+    static func concealText(in image: CIImage, area: CGRect) -> CIImage {
+        let edge = min(area.width, area.height)
+        let sigma = max(10, edge * 0.54)
+        let feather = min(16, max(2, edge * 0.15))
+        let outer = area.insetBy(dx: -3 * feather, dy: -3 * feather).integral.intersection(image.extent)
+        let softened = image.cropped(to: outer).clampedToExtent().applyingGaussianBlur(sigma: sigma).cropped(to: outer)
+        let core = CIImage(color: .white).cropped(to: area)
+        let ramp = area.insetBy(dx: -feather, dy: -feather)
+        let halo = CIImage(color: .white).cropped(to: ramp).applyingGaussianBlur(sigma: feather).cropped(to: outer)
+        let mask = core.composited(over: halo)
+        return softened.applyingFilter(
+            "CIBlendWithAlphaMask",
+            parameters: [
+                kCIInputMaskImageKey: mask, kCIInputBackgroundImageKey: image,
+            ]
+        ).cropped(to: image.extent)
+    }
+
+    private func cameraOverlay(_ input: CIImage, canvas: CGRect, time: Double) -> CIImage {
+        let edge = min(canvas.width, canvas.height)
+        let width = edge * max(0.12, min(0.62, style.cameraSize ?? 0.30))
+        let circle = style.cameraCircle != false
+        let height = circle ? width : width * 0.65
+        let corner = style.cameraCorner ?? .bottomRight
+        let left = corner == .topLeft || corner == .bottomLeft
+        let top = corner == .topRight || corner == .topLeft
+        let margin = edge * 0.04
+        let frame = CGRect(
+            x: left ? margin : canvas.width - width - margin,
+            y: top ? canvas.height - height - margin : margin, width: width, height: height)
+        let scale = max(width / input.extent.width, height / input.extent.height)
+        var camera = input.transformed(by: .init(scaleX: scale, y: scale))
+        camera = place(camera, x: frame.midX - camera.extent.width / 2, y: frame.midY - camera.extent.height / 2)
+            .cropped(to: frame)
+        let effect = style.cameraEffect ?? .plain
+        if effect != .plain {
+            // Reuse a local foreground mask for neighboring frames, never a decoded camera frame.
+            let key = "person-\(Int(time*15))-\(frame.width)"
+            if let mask = cached(
+                key,
+                make: {
+                    let request = VNGeneratePersonSegmentationRequest()
+                    request.qualityLevel = .balanced
+                    request.outputPixelFormat = kCVPixelFormatType_OneComponent8
+                    let handler = VNImageRequestHandler(ciImage: input, options: [:])
+                    guard (try? handler.perform([request])) != nil, let buffer = request.results?.first?.pixelBuffer
+                    else { return nil }
+                    let result = CIImage(cvPixelBuffer: buffer)
+                    let scaled = result.transformed(
+                        by: .init(
+                            scaleX: input.extent.width * scale / result.extent.width,
+                            y: input.extent.height * scale / result.extent.height))
+                    return place(
+                        scaled, x: frame.midX - scaled.extent.width / 2, y: frame.midY - scaled.extent.height / 2
+                    ).cropped(to: frame)
+                })
+            {
+                let background =
+                    effect == .blur
+                    ? camera.clampedToExtent().applyingGaussianBlur(sigma: 16).cropped(to: frame)
+                    : CIImage(color: .clear).cropped(to: frame)
+                camera = camera.applyingFilter(
+                    "CIBlendWithMask",
+                    parameters: [
+                        kCIInputBackgroundImageKey: background, kCIInputMaskImageKey: mask,
+                    ])
+            } else {
+                // A failed segmentation must not reveal the real room.
+                return CIImage(color: .clear).cropped(to: frame)
+            }
+        }
+        let mask = CIFilter.roundedRectangleGenerator()
+        mask.extent = frame
+        mask.radius = Float(circle ? width / 2 : width * 0.09)
+        mask.color = .white
+        guard let output = mask.outputImage else { return camera }
+        return camera.applyingFilter(
+            "CIBlendWithAlphaMask",
+            parameters: [
+                kCIInputBackgroundImageKey: CIImage(color: .clear).cropped(to: frame), kCIInputMaskImageKey: output,
+            ]
+        ).cropped(to: frame)
     }
 }

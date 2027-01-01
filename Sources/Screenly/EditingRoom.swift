@@ -21,24 +21,38 @@ struct EditingRoom: View {
             }
             Rectangle().fill(Color.hairline).frame(width: 1)
             VStack(spacing: 0) {
-                Picker(L("Inspector"), selection: $editor.tab) {
-                    Text(L("Style")).tag(0)
-                    Text(L("Captions")).tag(1)
-                    Text(L("AI Cut")).tag(3)
-                    Text(L("AI Notes")).tag(2)
-                }
-                .labelsHidden().pickerStyle(.segmented).padding(18)
+                let tabs = ["Style", "Captions", "Transcript", "AI Cut", "AI Notes", "Studio AI"]
+                let order = [0, 1, 4, 3, 2, 5]
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 3), spacing: 4) {
+                    ForEach(tabs.indices, id: \.self) { index in
+                        let active = editor.tab == order[index]
+                        Button {
+                            editor.tab = order[index]
+                        } label: {
+                            Text(L(tabs[index])).lineLimit(1).minimumScaleFactor(0.75)
+                                .font(.callout.weight(.medium))
+                                .frame(maxWidth: .infinity, minHeight: 29)
+                                .background(active ? Color.highlight : .clear, in: .rect(cornerRadius: 7))
+                                .contentShape(Rectangle())
+                        }.buttonStyle(.plain).accessibilityAddTraits(active ? .isSelected : [])
+                    }
+                }.padding(4).background(Color.card, in: .rect(cornerRadius: 10)).padding(14)
                 ScrollView {
                     VStack(alignment: .leading, spacing: 18) {
                         switch editor.tab {
                         case 1: captions
                         case 2: notes
                         case 3: SpeechEdits(studio: studio, editor: editor, cove: cove)
-                        default: style
+                        case 4: TranscriptTools(editor: editor)
+                        case 5: CreativePanel(studio: studio, editor: editor, cove: cove)
+                        default:
+                            style
+                            RenderTools(editor: editor)
                         }
                     }.frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 20).padding(.bottom, 20)
                 }
+                .id(editor.tab)
                 Divider()
                 Button {
                     NSWorkspace.shared.activateFileViewerSelecting([editor.project.edit.source])
@@ -102,9 +116,13 @@ struct EditingRoom: View {
             Text(L("Background")).font(.headline)
             HStack(spacing: 9) {
                 ForEach(Backdrop.allCases, id: \.rawValue) { choice in
-                    let selected = choice == editor.project.edit.style.backdrop
+                    let selected =
+                        choice == editor.project.edit.style.backdrop && editor.project.edit.style.wallpaper == nil
                     Button {
-                        editor.project.edit.style.backdrop = choice
+                        var style = editor.project.edit.style
+                        style.backdrop = choice
+                        style.wallpaper = nil
+                        editor.project.edit.style = style
                     } label: {
                         RoundedRectangle(cornerRadius: 9)
                             .fill(
@@ -131,7 +149,7 @@ struct EditingRoom: View {
                     .foregroundStyle(Color.muted)
             }
             Slider(value: $editor.project.edit.style.inset, in: 0...0.18, step: 0.005)
-                .disabled(editor.project.edit.style.backdrop == .none)
+                .disabled(editor.project.edit.style.backdrop == .none && editor.project.edit.style.wallpaper == nil)
             Divider()
             HStack {
                 Text(L("Auto zoom")).font(.headline)
@@ -140,14 +158,16 @@ struct EditingRoom: View {
                     .foregroundStyle(Color.muted)
             }
             Slider(value: $editor.project.edit.style.zoom, in: 1...2.3, step: 0.05)
-                .disabled(editor.edit.clicks.isEmpty)
+                .disabled(
+                    editor.edit.clicks.isEmpty && editor.edit.motion.isEmpty
+                        && (editor.edit.capture?.focus ?? []).isEmpty)
             Toggle(L("Cursor halo"), isOn: $editor.project.edit.style.showHalo).disabled(editor.edit.motion.isEmpty)
             Toggle(L("Click highlights"), isOn: $editor.project.edit.style.showClicks).disabled(
                 editor.edit.clicks.isEmpty)
             Text(
                 editor.edit.clicks.isEmpty
-                    ? L("Zoom and highlights use clicks captured during a Screenly recording.")
-                    : L("Set zoom to 1× to keep the camera still.")
+                    ? L("Automatic zoom uses recorded clicks, focus and cursor stops.")
+                    : L("Set auto zoom to 1× to keep only manual keyframes.")
             )
             .font(.callout).foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true)
             Divider()
@@ -193,7 +213,7 @@ struct EditingRoom: View {
         if !editor.edit.captions.isEmpty {
             Toggle(L("Show on video"), isOn: $editor.project.edit.style.showCaptions)
                 .toggleStyle(.switch).controlSize(.small)
-            Text(L("Times are approximate. Regenerating replaces captions and clears AI cuts."))
+            Text(L("Regenerating replaces captions. Only matching AI cuts carry over. Review estimated timing."))
                 .font(.callout).foregroundStyle(Color.muted)
             LazyVStack(alignment: .leading, spacing: 10) {
                 ForEach(editor.project.edit.captions.indices, id: \.self) { index in
@@ -211,6 +231,8 @@ struct EditingRoom: View {
     }
 
     @ViewBuilder private var notes: some View {
+        PublicationTools(studio: studio, editor: editor, cove: cove)
+        Divider()
         Text(L("Video notes")).font(.headline)
         Text(L("Generate a title, a short description and chapters from the captions in your edit."))
             .foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true)

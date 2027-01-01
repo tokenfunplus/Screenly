@@ -11,7 +11,7 @@ public struct CaptureSource: Identifiable, Hashable, Sendable {
     public let name: String
     public let pixelSize: CGSize
     fileprivate let number: UInt32
-    fileprivate let process: pid_t?
+    let process: pid_t?
     fileprivate let frame: CGRect
     fileprivate let region: CGRect?
 
@@ -40,14 +40,16 @@ enum CaptureGeometry {
     }
 }
 
-private enum CaptureIssue: LocalizedError {
-    case missing, microphone, busy, idle, ended, timeout, occupied, permission
+enum CaptureIssue: LocalizedError {
+    case missing, microphone, camera, device, busy, idle, ended, timeout, occupied, permission
 
     var errorDescription: String? {
         switch self {
         case .missing: "The capture area changed or closed. Refresh the sources and select it again."
         case .microphone:
             "Allow Screenly in System Settings → Privacy & Security → Microphone, or turn the microphone off."
+        case .camera: "Allow camera access in System Settings or turn Camera off."
+        case .device: "The chosen camera or microphone is unavailable. Check the device and try again."
         case .busy: "Another recording is already in progress."
         case .idle: "There is no active recording."
         case .ended: "Screen sharing ended."
@@ -120,7 +122,7 @@ public final class ScreenRecorder {
             number: source.number, process: nil, frame: source.frame, region: selection)
     }
 
-    private func filter(for source: CaptureSource) async throws -> SCContentFilter {
+    private func filter(for source: CaptureSource, cleanDesktop: Bool = false) async throws -> SCContentFilter {
         // Revalidate the selection after any countdown, device change or permission prompt.
         let available = try await content()
         if source.kind == .window {
@@ -134,6 +136,18 @@ public final class ScreenRecorder {
         guard let display = available.displays.first(where: { $0.displayID == source.number }),
             display.frame == source.frame
         else { throw CaptureIssue.missing }
+        if cleanDesktop {
+            // Keep open Finder windows, excluding icon layers and the notification host only from
+            // this stream. Never change system-wide Finder preferences or Focus settings.
+            let hidden = available.applications.filter {
+                $0.processID == getpid()
+                    || ["com.apple.finder", "com.apple.notificationcenterui"].contains($0.bundleIdentifier.lowercased())
+            }
+            let finder = available.windows.filter {
+                $0.owningApplication?.bundleIdentifier == "com.apple.finder" && $0.windowLayer == 0
+            }
+            return SCContentFilter(display: display, excludingApplications: hidden, exceptingWindows: finder)
+        }
         let ownApps = available.applications.filter { $0.processID == getpid() }
         if !ownApps.isEmpty {
             return SCContentFilter(display: display, excludingApplications: ownApps, exceptingWindows: [])
@@ -143,8 +157,8 @@ public final class ScreenRecorder {
     }
 
     /// A single reduced still, requested only after choosing a capture target.
-    public func preview(of source: CaptureSource) async throws -> CGImage {
-        let filter = try await filter(for: source)
+    public func preview(of source: CaptureSource, cleanDesktop: Bool = false) async throws -> CGImage {
+        let filter = try await filter(for: source, cleanDesktop: cleanDesktop)
         try Task.checkCancellation()
         let config = SCStreamConfiguration()
         let ratio = min(1, 1200 / max(source.pixelSize.width, source.pixelSize.height))
@@ -160,7 +174,7 @@ public final class ScreenRecorder {
 
     public func start(
         source: CaptureSource, microphone: Bool, systemAudio: Bool,
-        pointerEffects: Bool, to url: URL
+        pointerEffects: Bool, to url: URL, options: RecordingOptions = RecordingOptions()
     ) async throws {
         guard !preparing, recording == nil else { throw CaptureIssue.busy }
         guard !FileManager.default.fileExists(atPath: url.path) else { throw CaptureIssue.occupied }
@@ -169,12 +183,13 @@ public final class ScreenRecorder {
         if microphone {
             guard await AVCaptureDevice.requestAccess(for: .audio) else { throw CaptureIssue.microphone }
         }
-        let filter = try await filter(for: source)
+        let filter = try await filter(for: source, cleanDesktop: options.cleanDesktop)
         try Task.checkCancellation()
         let config = SCStreamConfiguration()
-        config.width = Int(source.pixelSize.width)
-        config.height = Int(source.pixelSize.height)
-        config.minimumFrameInterval = CMTime(value: 1, timescale: 30)
+        let size = options.resolution.size(for: source.pixelSize)
+        config.width = Int(size.width)
+        config.height = Int(size.height)
+        config.minimumFrameInterval = CMTime(value: 1, timescale: options.fps == 60 ? 60 : 30)
         config.queueDepth = 4
         config.streamName = "Screenly"
         config.showsCursor = true
@@ -197,6 +212,9 @@ public final class ScreenRecorder {
         session.onInterruption = { [weak self] reason in self?.onInterruption?(reason) }
     }
 
+    var startTime: Double? { recording?.started }
+    var interruption: Error? { recording?.interrupted }
+
     /// Call this after a manual stop or an interruption. Publish the file only after this returns.
     public func stop() async throws -> (clicks: [PointerSample], motion: [PointerSample]) {
         guard let recording, !recording.stopping else { throw CaptureIssue.idle }
@@ -215,7 +233,7 @@ final class CaptureSession: NSObject, SCStreamDelegate, SCRecordingOutputDelegat
     private var clicks: [PointerSample] = []
     private(set) var motion: [PointerSample] = []
     private var lastSample = -1.0
-    private var started: TimeInterval?
+    private(set) var started: TimeInterval?
     private(set) var interrupted: Error?
     private var streamEnded = false
     private var singleWindow = false
@@ -357,7 +375,7 @@ final class CaptureSession: NSObject, SCStreamDelegate, SCRecordingOutputDelegat
 }
 
 extension CaptureSource {
-    @MainActor fileprivate func position(of point: CGPoint) -> CGPoint? {
+    @MainActor func position(of point: CGPoint) -> CGPoint? {
         var bounds = frame
         if let region {
             bounds = region.offsetBy(dx: frame.minX, dy: frame.minY)
@@ -372,5 +390,45 @@ extension CaptureSource {
             bounds = current
         }
         return CaptureGeometry.normalized(point, in: bounds, output: pixelSize)
+    }
+}
+
+extension CaptureSource {
+    /// Only attribute keyboard shortcuts and focus changes to a foreground window within
+    /// the chosen source. An app may have unrelated windows on another display.
+    @MainActor func foregroundPosition(pid: pid_t) -> CGPoint? {
+        guard pid != getpid(), process == nil || process == pid,
+            let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+                as? [[String: Any]],
+            let visible = list.first(where: {
+                $0[kCGWindowOwnerPID as String] as? pid_t == pid && $0[kCGWindowLayer as String] as? Int == 0
+            }), let bounds = visible[kCGWindowBounds as String] as? NSDictionary,
+            let window = CGRect(dictionaryRepresentation: bounds)
+        else { return nil }
+        if kind == .window {
+            guard visible[kCGWindowNumber as String] as? UInt32 == number else { return nil }
+            return CGPoint(x: 0.5, y: 0.5)
+        }
+        let target = region?.offsetBy(dx: frame.minX, dy: frame.minY) ?? frame
+        let area = window.intersection(target)
+        guard !area.isNull, !area.isEmpty else { return nil }
+        return position(of: CGPoint(x: area.midX, y: area.midY))
+    }
+
+    /// Convert a ScreenCaptureKit frame from top-left global coordinates to AppKit coordinates.
+    @MainActor public var annotationBounds: CGRect? {
+        var bounds = frame
+        if let region {
+            bounds = region.offsetBy(dx: frame.minX, dy: frame.minY)
+        } else if kind == .window {
+            guard let windows = CGWindowListCopyWindowInfo(.optionIncludingWindow, number) as? [[String: Any]],
+                let info = windows.first?[kCGWindowBounds as String] as? NSDictionary,
+                let current = CGRect(dictionaryRepresentation: info)
+            else { return nil }
+            bounds = current
+        }
+        return CGRect(
+            x: bounds.minX, y: CGDisplayBounds(CGMainDisplayID()).height - bounds.maxY,
+            width: bounds.width, height: bounds.height)
     }
 }

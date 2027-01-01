@@ -134,6 +134,25 @@ struct SemanticPlanner {
                 labels[i] = nil
             }
         }
+        // ASR may split a single repeated take over several caption lines.
+        // Only collapse adjacent, exact blocks with contiguous, fully visible IDs.
+        let normalized = lines.map(\.normalized)
+        if lines.count >= 4 {
+            for size in stride(from: min(8, lines.count / 2), through: 2, by: -1) {
+                for i in 0...(lines.count - 2 * size) {
+                    let middle = i + size
+                    let end = middle + size
+                    guard normalized[i..<middle].elementsEqual(normalized[middle..<end]),
+                        normalized[i..<middle].joined().count >= 14,
+                        lines[end - 1].id == lines[i].id + 2 * size - 1,
+                        lines[i..<end].allSatisfy(\.full),
+                        labels[i..<end].contains(.repetition)
+                    else { continue }
+                    for j in i..<middle { labels[j] = .repetition }
+                    for j in middle..<end where labels[j] == .repetition { labels[j] = nil }
+                }
+            }
+        }
         guard labels.contains(nil) else { throw SemanticIssue.unsafe }
         return SemanticEdit(
             decisions: labels.enumerated().compactMap { i, reason in

@@ -19,6 +19,11 @@ public final class CoveSession: ObservableObject {
     @Published public private(set) var speechModels: [LocalModel] = []
     @Published public private(set) var transcriptionGranted = false
 
+    @Published public private(set) var voices = [LocalModel]()
+    @Published public private(set) var vision = [LocalModel]()
+    @Published public private(set) var images = [LocalModel]()
+    @Published public private(set) var timing = [LocalModel]()
+
     private var client: Cove?
     private var busy = false
 
@@ -50,7 +55,12 @@ public final class CoveSession: ObservableObject {
         guard client === cove, !disconnectPending else { throw CoveError.disconnected }
         chatModels = models
         speechModels = tools.models(for: .transcribe)
-        transcriptionGranted = tools.capabilities.contains(.transcribe)
+        images = tools.models(for: .image)
+        voices = tools.models(for: .speech)
+        vision = tools.models(for: .vision)
+        timing = tools.models(for: .timing)
+        speechModels += timing
+        transcriptionGranted = tools.capabilities.contains(.transcribe) || !timing.isEmpty
     }
 
     public func refresh() async throws {
@@ -62,6 +72,10 @@ public final class CoveSession: ObservableObject {
         disconnectPending = true
         chatModels = []
         speechModels = []
+        images = []
+        voices = []
+        vision = []
+        timing = []
         transcriptionGranted = false
         do {
             try await client.disconnect()
@@ -79,6 +93,10 @@ public final class CoveSession: ObservableObject {
         disconnectPending = false
         chatModels = []
         speechModels = []
+        images = []
+        voices = []
+        vision = []
+        timing = []
         transcriptionGranted = false
     }
 
@@ -104,10 +122,24 @@ public final class CoveSession: ObservableObject {
         try await perform { client in
             guard transcriptionGranted else { throw CoveError.permissionDenied }
             guard speechModels.contains(where: { $0.id == modelID }) else { throw CoveError.modelUnavailable }
-            return try await AudioTranscriber.captions(url: url, progress: progress) { data in
-                try await client.transcribe(
-                    data, name: "clip.wav", modelID: modelID,
-                    language: Cove.TranscriptionLanguage(rawValue: language.rawValue) ?? .automatic)
+            let cache = try? TranscriptCache(url: url, model: modelID, language: language.rawValue)
+            return try await AudioTranscriber.segments(url: url, cache: cache, progress: progress) { data in
+                for attempt in 0...2 {
+                    do {
+                        if modelID.hasPrefix("word-timing-") {
+                            let result = try await client.timedSpeech(data, name: "clip.wav", modelID: modelID)
+                            let pieces = result.map { TimedWord(start: $0.start, end: $0.end, text: $0.text) }
+                            return (TimedWord.joined(pieces), pieces)
+                        }
+                        let text = try await client.transcribe(
+                            data, name: "clip.wav", modelID: modelID,
+                            language: Cove.TranscriptionLanguage(rawValue: language.rawValue) ?? .automatic)
+                        return (text, nil)
+                    } catch CoveError.busy where attempt < 2 {
+                        try await Task.sleep(for: .milliseconds(350 * (attempt + 1)))
+                    }
+                }
+                throw CoveError.busy
             }
         }
     }
@@ -122,6 +154,39 @@ public final class CoveSession: ObservableObject {
             return try await planner.plan(progress: progress) { prompt in
                 try await client.generateLocal(prompt, modelID: modelID)
             }
+        }
+    }
+
+    public func write(_ prompt: String, modelID: String) async throws -> String {
+        try await perform { client in
+            guard chatModels.contains(where: { $0.id == modelID }) else { throw CoveError.modelUnavailable }
+            let reply = try await client.generateLocal(prompt, modelID: modelID).trimmingCharacters(
+                in: .whitespacesAndNewlines)
+            guard !reply.isEmpty else { throw CoveError.incomplete }
+            return reply
+        }
+    }
+
+    public func cover(_ prompt: String, modelID: String) async throws -> Data {
+        try await perform { client in
+            guard images.contains(where: { $0.id == modelID }) else { throw CoveError.modelUnavailable }
+            return try await client.generateImage(prompt, modelID: modelID)
+        }
+    }
+
+    public func describe(_ png: Data, question: String, modelID: String) async throws -> String {
+        return try await perform { client in
+            guard vision.contains(where: { $0.id == modelID }) else { throw CoveError.modelUnavailable }
+            return try await client.describeImage(png, prompt: question, modelID: modelID)
+        }
+    }
+
+    public func narration(_ text: String, language: SpeechLanguage, modelID: String) async throws -> Data {
+        return try await perform { client in
+            guard voices.contains(where: { $0.id == modelID }),
+                let spoken = Cove.TranscriptionLanguage(rawValue: language.rawValue)
+            else { throw CoveError.modelUnavailable }
+            return try await client.synthesizeSpeech(text, modelID: modelID, language: spoken)
         }
     }
 

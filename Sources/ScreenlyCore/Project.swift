@@ -8,7 +8,10 @@ public struct Project: Equatable, Codable, Sendable {
     public var end: Double
     public var removePauses = false
     public var notes = ""
+    public var publicationDrafts: [String: String]?
     public var semantic: SemanticEdit?
+    public var manualCuts: [TimeSpan]?
+    public var splits: [Double]?
 
     public init(edit: Edit) {
         self.edit = edit
@@ -21,7 +24,9 @@ public struct Project: Equatable, Codable, Sendable {
         var trims: [TimeSpan] = []
         if start > 0 { trims.append(TimeSpan(start: 0, end: start)) }
         if end < edit.duration { trims.append(TimeSpan(start: end, end: edit.duration)) }
+        trims += manualRanges
         result.cuts = trims
+        result.captions = captionsAfterCuts(manualRanges)
         if removePauses {
             result.cuts += pauses
             // Never allow the detector to remove an entire quiet recording.
@@ -53,19 +58,20 @@ public struct Project: Equatable, Codable, Sendable {
 
     /// Count the transcript cuts first, then attribute any additional gap cleanup to pauses.
     public var speechCutDuration: Double {
-        max(0, end - start - timeline(pauses: []).outputDuration)
+        max(0, speechForEditing.outputDuration - timeline(pauses: []).outputDuration)
     }
 
     public mutating func apply(_ proposal: SemanticEdit) throws {
         var candidate = self
         candidate.semantic = proposal
         let retained = candidate.timeline(pauses: [])
-        guard retained.outputDuration >= min(0.25, end - start),
+        let available = speechForEditing.outputDuration
+        guard retained.outputDuration >= min(0.25, available),
             retained.captions.contains(where: {
                 !$0.text.isEmpty && retained.outputTime(at: $0.end) > retained.outputTime(at: $0.start)
             }),
             proposal.spans(in: edit).count == proposal.decisions.count,
-            proposal.decisions.isEmpty || retained.outputDuration < end - start - 0.001
+            proposal.decisions.isEmpty || retained.outputDuration < available - 0.001
         else { throw SemanticIssue.unsafe }
         semantic = proposal
     }
@@ -78,6 +84,10 @@ public struct Project: Equatable, Codable, Sendable {
         else { throw CocoaError(.fileReadCorruptFile) }
         project.edit.duration = duration
         project.end = min(duration, project.end)
+        guard project.manualRanges.count == (project.manualCuts?.count ?? 0),
+            project.splits?.allSatisfy({ $0 > 0 && $0 < duration }) ?? true,
+            project.speechForEditing.outputDuration > 0
+        else { throw CocoaError(.fileReadCorruptFile) }
         if let decisions = project.semantic?.decisions,
             decisions.contains(where: { !project.edit.captions.indices.contains($0.id) })
                 || Set(decisions.map(\.id)).count != decisions.count
@@ -96,14 +106,14 @@ public struct Project: Equatable, Codable, Sendable {
     }
 
     public static func file(for url: URL) throws -> URL {
-        let support = try FileManager.default.url(
-            for: .applicationSupportDirectory, in: .userDomainMask,
-            appropriateFor: nil, create: true)
-        let info = try url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
+        // A reused URL may still hold attributes for a previous revision.
+        var current = url
+        current.removeAllCachedResourceValues()
+        let info = try current.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
         let signature =
             "\(url.standardizedFileURL.path)|\(info.fileSize ?? 0)|\(info.contentModificationDate?.timeIntervalSince1970 ?? 0)"
         let key = SHA256.hash(data: Data(signature.utf8)).map { String(format: "%02x", $0) }.joined()
-        return support.appending(path: "Screenly/Projects/\(key).json")
+        return try ProjectStore.folder().appending(path: "\(key).json")
     }
 }
 

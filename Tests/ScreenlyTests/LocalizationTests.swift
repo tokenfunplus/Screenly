@@ -29,7 +29,7 @@ final class LocalizationTests: XCTestCase {
         XCTAssertEqual(try read("ja")["Japanese"], InterfaceLanguage.japanese.displayName)
         for language in ["en", "zh-Hans", "ja"] {
             let permissions = try read(language, table: "InfoPlist")
-            for key in ["NSScreenCaptureUsageDescription", "NSMicrophoneUsageDescription"] {
+            for key in ["NSScreenCaptureUsageDescription", "NSMicrophoneUsageDescription", "NSCameraUsageDescription"] {
                 XCTAssertFalse(try XCTUnwrap(permissions[key]).isEmpty)
             }
         }
