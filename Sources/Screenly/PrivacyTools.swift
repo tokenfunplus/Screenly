@@ -160,7 +160,7 @@ private struct MaskSheet: View {
                     dismiss()
                 }.keyboardShortcut(.defaultAction).disabled(frame == nil || area.isEmpty || range.end <= range.start)
             }
-        }.padding(24).background(Color.card).preferredColorScheme(.dark).controlSize(.regular)
+        }.padding(24).background(Color.card).controlSize(.regular)
             .task(id: timestamp) { await loadFrame(at: timestamp) }
     }
 

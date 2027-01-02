@@ -30,7 +30,7 @@ struct ComparisonPlayer: View {
                 player.seek(to: .zero)
                 player.play()
             }.disabled(loading || failed)
-        }.padding(22).preferredColorScheme(.dark)
+        }.padding(22)
             .task(id: after) {
                 player.pause()
                 player.replaceCurrentItem(with: nil)

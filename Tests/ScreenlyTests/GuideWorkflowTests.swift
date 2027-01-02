@@ -57,6 +57,12 @@ final class GuideWorkflowTests: XCTestCase {
         studio.selectTutorial(.illustrated)
         XCTAssertFalse(studio.running)
         XCTAssertEqual(editor.visibleGuide?.title, "Publish")
+        studio.selectTutorial(.interactive)
+        XCTAssertEqual(studio.tutorial, .interactive)
+        XCTAssertEqual(editor.visibleGuide?.title, "Publish")
+        studio.present(.export)
+        XCTAssertEqual(studio.panel, .guideExport)
+        studio.panel = nil
         editor.save()
         let saved = try Project.load(from: editor.file, movie: video.source, duration: video.duration)
         XCTAssertEqual(editor.visibleGuide, saved.guide)
@@ -114,7 +120,7 @@ final class GuideWorkflowTests: XCTestCase {
         editor.project.guide = StepGuide(title: "Demo", steps: GuidePlanner.steps(for: editor.edit))
         studio.editor = editor
         let size = CGSize(width: 1050, height: 720)
-        for mode in [TutorialMode.choice, .illustrated, .video] {
+        for mode in [TutorialMode.choice, .illustrated, .interactive, .video] {
             studio.tutorial = mode
             let controller = NSHostingController(rootView: Workspace(studio: studio))
             let proposed = controller.sizeThatFits(in: size)

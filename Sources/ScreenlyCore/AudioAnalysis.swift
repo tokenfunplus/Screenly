@@ -19,9 +19,11 @@ public struct AudioAnalysis: Sendable, Codable {
 
     /// Estimate volume in short windows, then leave room on both sides of speech.
     /// Fully silent screencasts and videos without audio should stay intact.
-    public static func analyze(url: URL) async throws -> AudioAnalysis {
-        let cache = try? TranscriptCache.directory(for: url).appendingPathComponent("Waveforms")
-            .appendingPathComponent(Project.file(for: url).lastPathComponent)
+    public static func analyze(url: URL, cacheResult: Bool = true) async throws -> AudioAnalysis {
+        let cache =
+            cacheResult
+            ? try? TranscriptCache.directory(for: url).appendingPathComponent("Waveforms")
+                .appendingPathComponent(Project.file(for: url).lastPathComponent) : nil
         if let cache, let data = try? Data(contentsOf: cache),
             let prior = try? JSONDecoder().decode(AudioAnalysis.self, from: data)
         {

@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.6.0](https://github.com/tokenfunplus/Screenly/releases/tag/v0.6.0)
+
+- Find a project by transcript, note, step, collection or tag. Use Home, a command palette, resizable panels, and light or dark appearance in English, Simplified Chinese and Japanese.
+- Check devices before recording, follow a script in the floating controls, customize a separate pointer layer and recover playable takes after an interruption.
+- Assemble clips in a new project, replace one step and pack the source and linked media in a portable project folder.
+- Create a tutorial from a silent recording with optional local Cove models. Review pauses, sync steps to captions, adjust narration timing and save separate language versions.
+- Edit guide markers and crops, link interactive hotspots and export an offline SVG. Reuse branding across outputs and export the available formats for each language together.
+- Check for common picture, sound and subtitle issues. Queue local exports, retry interrupted work and share completed files.
+
+Interactive SVGs need a script-enabled browser. Open the file directly. Project archives include unedited media. Back up before opening a newer project in an older build. Narration and visual checks require compatible Cove models and pairing permissions.
+
 ## [0.5.0](https://github.com/tokenfunplus/Screenly/releases/tag/v0.5.0)
 
 - Choose a video tutorial or an illustrated guide after recording. Switch formats from the same project without losing either edit.

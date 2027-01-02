@@ -14,6 +14,8 @@ public struct Project: Equatable, Codable, Sendable {
     public var splits: [Double]?
     public var glossary: [GlossaryTerm]?
     public var guide: StepGuide?
+    public var activeLanguage: String?
+    public var languages: [String: TutorialLanguage]?
 
     public init(edit: Edit) {
         self.edit = edit
@@ -86,7 +88,7 @@ public struct Project: Equatable, Codable, Sendable {
         else { throw CocoaError(.fileReadCorruptFile) }
         project.edit.duration = duration
         project.end = min(duration, project.end)
-        guard project.guide?.isValid(duration: duration) ?? true,
+        guard project.guide?.isValid(duration: duration) ?? true, project.validLanguages,
             project.manualRanges.count == (project.manualCuts?.count ?? 0),
             project.splits?.allSatisfy({ $0 > 0 && $0 < duration }) ?? true,
             project.speechForEditing.outputDuration > 0

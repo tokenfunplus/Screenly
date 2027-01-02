@@ -87,15 +87,26 @@ struct NarrationTools: View {
 
     private func dub(single: Bool, translate: Bool, speak: Bool) {
         editor.pause()
+        if translate {
+            let key = language == .chinese ? "zh-Hans" : language.rawValue
+            if editor.project.availableLanguages.contains(key) {
+                studio.present(.languages)
+            } else {
+                studio.addLanguage(key, editor: editor, speak: speak, preferredVoice: voice)
+            }
+            return
+        }
         let original = editor.project
         let edit = editor.edit
         let time = single ? editor.sourceTime : nil
         let folder = editor.file.deletingLastPathComponent().deletingLastPathComponent().appending(path: "Narration")
         studio.runJob(L("Preparing local narration")) {
-            let updated = try await cove.dub(
+            var updated = try await cove.dub(
                 project: original, edit: edit, folder: folder, playhead: time, language: language,
-                translation: translate ? studio.languageModel : nil, voice: speak ? voice : nil
+                translation: nil, voice: speak ? voice : nil
             ) { studio.fraction = $0 }
+            try await updated.fitNarration(
+                in: edit.narrationCues(at: time).map { TimeSpan(start: $0.start, end: $0.end) })
             guard original == editor.project else { throw CreativeIssue.missing }
             editor.project = updated
         }

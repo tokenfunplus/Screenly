@@ -63,7 +63,7 @@ struct PlatformDelivery: View {
                 Button(L("Export selected…")) { chooseFolder() }.keyboardShortcut(.defaultAction).disabled(
                     selected.isEmpty)
             }
-        }.padding(24).frame(width: 460).preferredColorScheme(.dark)
+        }.padding(24).frame(width: 460)
     }
 
     private func chooseFolder() {

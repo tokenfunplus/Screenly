@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 
 struct RenderTools: View {
     @ObservedObject var editor: Editor
+    var brandOnly = false
     @AppStorage("screenly.style.templates.v1") private var templateData = Data()
     @State private var templateName = ""
     @State private var focus = CGPoint(x: 0.5, y: 0.5)
@@ -66,25 +67,68 @@ struct RenderTools: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 15) {
-            Divider()
-            options("Canvas", setting(\.aspect, .source))
-            group("Camera movement", icon: "viewfinder") { zoom }
-            Divider()
-            group("Playback speed", icon: "speedometer") { playback }
-            Divider()
-            group("Privacy masks", icon: "eye.slash") { PrivacyTools(editor: editor) }
-            Divider()
-            group("Frame and branding", icon: "photo") { artwork }
-            Divider()
-            group("Subtitle appearance", icon: "captions.bubble") { subtitles }
-            if editor.project.edit.capture?.camera != nil {
+            if brandOnly {
+                Label(L("Opening and closing titles"), systemImage: "rectangle.inset.filled.and.person.filled").font(
+                    .headline)
+                TextField(L("Opening title"), text: setting(\.openingTitle, "")).textFieldStyle(.roundedBorder)
+                TextField(L("Closing title"), text: setting(\.closingTitle, "")).textFieldStyle(.roundedBorder)
+                Text(L("Titles fade over the first and last shots. Save the full style to reuse it.")).foregroundStyle(
+                    Color.muted)
+                if editor.project.guide != nil {
+                    Toggle(
+                        L("Brand guide screenshots"),
+                        isOn: Binding(
+                            get: { editor.project.guide?.useBrand == true },
+                            set: { editor.project.guide?.useBrand = $0 }))
+                }
                 Divider()
-                group("Camera overlay", icon: "person.crop.circle") { camera }
+                HStack {
+                    ForEach(Backdrop.allCases, id: \.self) { choice in
+                        Button {
+                            editor.project.edit.style.backdrop = choice
+                            editor.project.edit.style.wallpaper = nil
+                        } label: {
+                            RoundedRectangle(cornerRadius: 6)
+                                .fill(
+                                    LinearGradient(
+                                        colors: choice.colors.map(Color.init(rgb:)), startPoint: .topLeading,
+                                        endPoint: .bottomTrailing)
+                                )
+                                .frame(height: 30)
+                                .overlay {
+                                    if style.backdrop == choice {
+                                        Image(systemName: "checkmark").foregroundStyle(.white)
+                                    }
+                                }
+                        }.buttonStyle(.plain).accessibilityLabel(L(choice.rawValue.capitalized))
+                    }
+                }
+                artwork
+                options("Typeface", setting(\.captionFace, .sans))
+                options("Highlight color", setting(\.pointerColor, .gold))
+                Divider()
+                presets
+            } else {
+                Divider()
+                options("Canvas", setting(\.aspect, .source))
+                group("Camera movement", icon: "viewfinder") { zoom }
+                Divider()
+                group("Playback speed", icon: "speedometer") { playback }
+                Divider()
+                group("Privacy masks", icon: "eye.slash") { PrivacyTools(editor: editor) }
+                Divider()
+                group("Frame and branding", icon: "photo") { artwork }
+                Divider()
+                group("Subtitle appearance", icon: "captions.bubble") { subtitles }
+                if editor.project.edit.capture?.camera != nil {
+                    Divider()
+                    group("Camera overlay", icon: "person.crop.circle") { camera }
+                }
+                Divider()
+                group("Audio mix", icon: "waveform") { audio }
+                Divider()
+                group("Style templates", icon: "square.stack") { presets }
             }
-            Divider()
-            group("Audio mix", icon: "waveform") { audio }
-            Divider()
-            group("Style templates", icon: "square.stack") { presets }
         }.toggleStyle(.switch).controlSize(.small)
     }
 

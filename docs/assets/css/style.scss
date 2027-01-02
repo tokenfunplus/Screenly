@@ -267,7 +267,7 @@ html:not(:lang(en)) {
   border-radius: 14px;
   overflow: hidden;
   box-shadow: 0 12px 36px #29175522;
-  img { width: 100%; display: block; aspect-ratio: 1150/741; }
+  img { width: 100%; display: block; aspect-ratio: 1320/804; }
 }
 .tour-tabs, .guide-tabs, .cove-links { display: flex; width: fit-content; margin-left: auto; margin-right: auto; }
 .panel-title, .panel-first, .panel-next { text-align: left; }
@@ -363,7 +363,6 @@ html:not(:lang(en)) {
   .formats {
     grid-template-columns: repeat(6, minmax(0, 1fr));
     li { grid-column: span 2; }
-    li:nth-child(n+4) { grid-column: span 3; }
   }
 }
 .formats li {
@@ -371,8 +370,8 @@ html:not(:lang(en)) {
   padding: 26px;
   border-radius: 16px;
   strong { color: #5532ae; }
-  &:nth-child(2) { background: #f9edf0; strong { color: #963252; } }
-  &:nth-child(3) { background: #e5f4f4; strong { color: #166560; } }
+  &:nth-child(3n+2) { background: #f9edf0; strong { color: #963252; } }
+  &:nth-child(3n) { background: #e5f4f4; strong { color: #166560; } }
 }
 #cove { padding-top: 78px; border-top: 1px solid $line; margin-bottom: 24px; }
 .independent { font-size: 20px; color: $ink; }
@@ -461,7 +460,7 @@ html:not(:lang(en)) {
   max-width: 910px;
   margin: auto;
   a { display: block; cursor: zoom-in; }
-  img { display: block; width: 100%; aspect-ratio: 1120 / 736; border-radius: 14px; box-shadow: 0 12px 36px #29175522; }
+  img { display: block; width: 100%; aspect-ratio: 1320 / 804; border-radius: 14px; box-shadow: 0 12px 36px #29175522; }
 }
 .guide-intro, .platform-intro {
   margin: 0 auto 32px;
@@ -526,7 +525,7 @@ html:not(:lang(en)) {
 @media (max-width: 740px) {
   .edition { margin-top: 44px; }
   .platform-art { border-radius: 14px; }
-  .guide-tabs { font-size: 14px; margin-bottom: 22px; }
+  .guide-tabs { font-size: 14px; margin-bottom: 22px; flex-wrap: wrap; }
   .guide-tabs a { padding: 8px 12px; }
   .guide-art img { border-radius: 8px; }
   .guide-points, .destinations, .review-points {

@@ -6,6 +6,11 @@ import Vision
 
 /// Immutable edit data and thread-safe artwork caches shared by AVFoundation's rendering workers.
 final class RenderScene: @unchecked Sendable {
+    private let edit: Edit
+    private let cursor: CursorStyle?
+    private let stamp: CIImage?
+    private let gestures: [CursorInteraction]
+    private let textFieldTimes: Set<Double>
     private let style: VideoStyle
     private let clicks: [PointerSample]
     private let motion: [PointerSample]
@@ -24,6 +29,10 @@ final class RenderScene: @unchecked Sendable {
     private let logo: CIImage?
 
     init(_ edit: Edit, videoTail: Renderer.VideoTail? = nil) {
+        self.edit = edit
+        let cursor = edit.capture?.independentCursor == true ? edit.style.cursor ?? CursorStyle() : nil
+        self.cursor = cursor
+        self.stamp = cursor.flatMap(CursorPath.stamp)
         style = edit.style
         self.videoTail = videoTail
         let projected = edit.playbackRanges
@@ -55,8 +64,17 @@ final class RenderScene: @unchecked Sendable {
                 moves.append(PointerSample(time: range.outputEnd, x: -1, y: -1))
             }
         }
-        motion = moves
+        motion = CursorPath.smoothed(moves, clicks: clicks, strength: cursor?.smoothing ?? 0)
         var targets = clicks + (edit.capture?.focus ?? []).compactMap(translate)
+        gestures = (edit.capture?.interactions ?? []).compactMap { event -> CursorInteraction? in
+            guard let time = project(event.time) else { return nil }
+            return CursorInteraction(time: time, kind: event.kind, x: event.x, y: event.y)
+        }.sorted { $0.time < $1.time }
+        textFieldTimes = Set(gestures.lazy.filter { $0.kind == .typingFocus }.map(\.time))
+        // Follow the drag path while keeping the camera steady through scrolling.
+        for event in gestures where event.kind == .drag {
+            targets.append(.init(time: event.time, x: event.x, y: event.y))
+        }
         if edit.style.preset == .tutorial {
             // Follow deliberate pointer stops, discarding jitter and brief travel between controls.
             var last: PointerSample?
@@ -71,7 +89,21 @@ final class RenderScene: @unchecked Sendable {
                 last = point
             }
         }
-        focusEvents = targets.sorted { $0.time < $1.time }
+        let sorted = targets.sorted { $0.time < $1.time }
+        if cursor != nil {
+            var stable: [PointerSample] = []
+            for event in sorted {
+                if let previous = stable.last, event.time - previous.time < 0.52,
+                    hypot(event.x - previous.x, event.y - previous.y) < 0.065
+                {
+                    continue
+                }
+                stable.append(event)
+            }
+            focusEvents = stable
+        } else {
+            focusEvents = sorted
+        }
         keyframes = (edit.keyframes ?? []).compactMap { key in
             guard let time = project(key.time) else { return nil }
             return ZoomKeyframe(time: time, x: key.x, y: key.y, zoom: key.zoom)
@@ -100,7 +132,7 @@ final class RenderScene: @unchecked Sendable {
 
     /// Position at the frame timestamp, interpolated only during continuous movement.
     func pointer(at time: Double) -> (x: Double, y: Double, opacity: Double)? {
-        guard style.showHalo else { return nil }
+        guard style.showHalo || cursor != nil else { return nil }
         var low = 0
         var high = motion.count
         while low < high {
@@ -110,19 +142,18 @@ final class RenderScene: @unchecked Sendable {
         guard low > 0 else { return nil }
         let current = motion[low - 1]
         let age = time - current.time
-        guard current.x >= 0, age < 0.65 else { return nil }
+        let visibility: Double = cursor == nil ? 0.65 : (cursor?.hideIdle == false ? .infinity : 1.35)
+        guard (0...1).contains(current.x), (0...1).contains(current.y), age < visibility else { return nil }
         if low < motion.count {
             let next = motion[low]
             let gap = next.time - current.time
-            if next.x >= 0, gap > 0, gap < 0.13 {
-                let amount = age / gap
-                return (
-                    current.x + (next.x - current.x) * amount,
-                    current.y + (next.y - current.y) * amount, 1
-                )
+            if (0...1).contains(next.x), (0...1).contains(next.y), gap > 0, gap < 0.14 {
+                let position = CursorPath.interpolate(
+                    motion, index: low - 1, at: age / gap, strength: cursor?.smoothing ?? 0)
+                return (Double(position.x), Double(position.y), 1.0)
             }
         }
-        return (current.x, current.y, min(1, (0.65 - age) / 0.35))
+        return (current.x, current.y, min(1, (visibility - age) / 0.35))
     }
 
     /// Ease in before each click and blend destinations when clicks arrive in rapid succession.
@@ -140,14 +171,18 @@ final class RenderScene: @unchecked Sendable {
         let before = (cinematic ? 0.95 : 0.52) / rate
         let after = (cinematic ? 1.45 : 0.86) / rate
         let hold = (style.preset == .tutorial ? 2.2 : 1.34)
-        let first = style.zoom > 1 ? focusEvents.lowerIndex { $0.time > time - hold - after } : focusEvents.endIndex
+        // A focused text field is re-sampled every 2.5 s. Keep its framing stable between samples.
+        let typingHold = 2.85
+        let first =
+            style.zoom > 1 ? focusEvents.lowerIndex { $0.time > time - typingHold - after } : focusEvents.endIndex
         var total = 0.0
         var intensity = 0.0
         var focus = CGPoint.zero
         for click in focusEvents[first...] {
             let age = time - click.time
             if age < -before { break }
-            let envelope = ease((age + before) / (before + 0.03)) * ease((hold + after - age) / after)
+            let duration = textFieldTimes.contains(click.time) ? typingHold : hold
+            let envelope = ease((age + before) / (before + 0.03)) * ease((duration + after - age) / after)
             let weight = envelope * exp((cinematic ? -1.2 : -2.5) * age)
             total += weight
             intensity = max(intensity, envelope)
@@ -156,7 +191,16 @@ final class RenderScene: @unchecked Sendable {
         }
         func anchor(_ value: CGFloat) -> CGFloat { total > 0 ? min(1, max(0, value / total * 1.5 - 0.25)) : 0.5 }
         var point = CGPoint(x: anchor(focus.x), y: anchor(focus.y))
-        var zoom = 1 + intensity * (style.zoom - 1)
+        let firstGesture = gestures.lowerIndex { $0.time > time - 1.08 }
+        var easing = 0.0
+        for event in gestures[firstGesture...] {
+            let age = time - event.time
+            if age < -0.42 { break }
+            guard event.kind != .typingFocus else { continue }
+            let reduction = event.kind == .scroll ? 0.92 : 0.60
+            easing = max(easing, reduction * ease((age + 0.42) / 0.42) * ease((1.08 - age) / 0.68))
+        }
+        var zoom = 1 + intensity * (style.zoom - 1) * (1 - easing)
         // Nearby manual keyframes interpolate, isolated keyframes ease in and return to the automatic camera.
         let next = keyframes.lowerIndex { $0.time > time }
         let a = next > 0 ? keyframes[next - 1] : nil
@@ -220,7 +264,13 @@ final class RenderScene: @unchecked Sendable {
             a: scale, b: 0, c: 0, d: scale,
             tx: x - image.extent.minX * scale, ty: y - image.extent.minY * scale)
         var result = image.clampedToExtent().transformed(by: transform).cropped(to: window)
-        if let pointer = pointer(at: time) {
+        let pointer = pointer(at: time)
+        if let pointer, cursor?.magnify == true {
+            let center = CGPoint(x: x + scaledWidth * pointer.x, y: y + scaledHeight * (1 - pointer.y))
+            result = CursorPath.lens(
+                on: result, at: center, radius: min(window.height, window.width) * 0.145, opacity: pointer.opacity)
+        }
+        if let pointer, style.showHalo {
             let center = CGPoint(
                 x: x + scaledWidth * pointer.x,
                 y: y + scaledHeight * (1 - pointer.y))
@@ -240,7 +290,7 @@ final class RenderScene: @unchecked Sendable {
             gradient.color1 = .clear
             if let glow = gradient.outputImage { result = glow.composited(over: result).cropped(to: window) }
         }
-        if style.showClicks, let stamp = Self.ring {
+        if style.showClicks, cursor?.feedback != .press, let stamp = Self.ring {
             let first = clicks.lowerIndex { $0.time > time - 0.55 }
             for click in clicks[first...] {
                 let age = time - click.time
@@ -256,6 +306,21 @@ final class RenderScene: @unchecked Sendable {
                 .applyingFilter("CIColorMatrix", parameters: ["inputAVector": CIVector(x: 0, y: 0, z: 0, w: fade)])
                 result = pulse.composited(over: result).cropped(to: window)
             }
+        }
+        if let cursor, let pointer, let stamp {
+            let i = clicks.lowerIndex { $0.time > time }
+            let age = i == 0 ? 1 : time - clicks[i - 1].time
+            let press =
+                style.showClicks && cursor.feedback != .ripple && age < 0.24
+                ? 1 - 0.25 * sin(.pi * age / 0.24) : 1
+            let size = min(edge, window.height, window.width) * 0.046 * min(3, max(0.5, cursor.scale)) * press / 120
+            let center = CGPoint(x: x + scaledWidth * pointer.x, y: y + scaledHeight * (1 - pointer.y))
+            let arrow = stamp.transformed(
+                by: CGAffineTransform(translationX: center.x, y: center.y).scaledBy(x: size, y: size)
+            )
+            .applyingFilter(
+                "CIColorMatrix", parameters: ["inputAVector": CIVector(x: 0, y: 0, z: 0, w: pointer.opacity)])
+            result = arrow.composited(over: result).cropped(to: window)
         }
         let key = "\(size.width)x\(size.height)"
         if inset > 0 || !window.equalTo(canvas) || wallpaper != nil {
@@ -331,7 +396,8 @@ final class RenderScene: @unchecked Sendable {
                 result = overlay.composited(over: result)
             }
         }
-        return result.cropped(to: canvas)
+        return BrandOverlay.apply(to: result.cropped(to: canvas), edit: edit, sourceTime: sourceTime).cropped(
+            to: canvas)
     }
 
     private func cached(_ key: String, make: () -> CIImage?) -> CIImage? {

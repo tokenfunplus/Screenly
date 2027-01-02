@@ -89,7 +89,7 @@ extension RenderExportTests {
 
         let expected = try files.contentsOfDirectory(atPath: root.path).sorted()
         let cancel = root.appendingPathComponent("cancel")
-        for format in [GuideExport.Format.markdown, .pdf] {
+        for format in [GuideExport.Format.markdown, .pdf, .interactive] {
             let task = Task {
                 try await GuideExport.write(guide, edit: edit, format: format, to: cancel) { _ in
                     withUnsafeCurrentTask { $0?.cancel() }
@@ -126,7 +126,7 @@ final class GuideExportTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: file) }
         let data = Data("Keep this file".utf8)
         try data.write(to: file)
-        for format in [GuideExport.Format.markdown, .pdf] {
+        for format in [GuideExport.Format.markdown, .pdf, .interactive] {
             do {
                 let guide = StepGuide(title: "Draft", steps: [.init(time: 0, text: "Start")])
                 try await GuideExport.write(guide, edit: Edit(source: file, duration: 2), format: format, to: file) {

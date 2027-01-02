@@ -46,6 +46,7 @@ public final class RecordingSequence {
         self.options = options
         self.destination = destination
         self.metadata = CaptureMetadata(fps: options.fps)
+        if pointerEffects && options.independentCursor { self.metadata.independentCursor = true }
         self.folder = destination.deletingLastPathComponent().appendingPathComponent(
             destination.deletingPathExtension().lastPathComponent + " - " + UUID().uuidString + ".takes",
             isDirectory: true)
@@ -78,7 +79,9 @@ public final class RecordingSequence {
         recorder.onInterruption = { [weak self] reason in self?.onInterruption?(reason) }
         var startedScreen = false
         do {
-            try await input?.prepare(camera: options.camera, microphone: microphone)
+            try await input?.prepare(
+                camera: options.camera, microphone: microphone, cameraID: options.cameraID,
+                microphoneID: options.microphoneID)
             try Task.checkCancellation()
             // ScreenCaptureKit handles system audio. Narration stays on a distinct AAC track.
             try await recorder.start(
@@ -106,10 +109,16 @@ public final class RecordingSequence {
                     }
                     self.metadata.shortcuts.append(Caption(start: start, end: start + 1.4, text: label))
                 },
-                activation: { [weak self] point in
+                activation: { [weak self] point, isTextField in
                     guard let self else { return }
                     if self.metadata.focus == nil { self.metadata.focus = [] }
-                    self.metadata.focus?.append(PointerSample(time: self.time, x: point.x, y: point.y))
+                    let time = self.time
+                    self.metadata.focus?.append(PointerSample(time: time, x: point.x, y: point.y))
+                    if isTextField {
+                        if self.metadata.interactions == nil { self.metadata.interactions = [] }
+                        self.metadata.interactions?.append(
+                            .init(time: time, kind: .typingFocus, x: point.x, y: point.y))
+                    }
                 })
         } catch {
             if startedScreen { _ = try? await recorder.stop() }
@@ -152,6 +161,13 @@ public final class RecordingSequence {
         let track = try await recorder.stop()
         try await inputEnd
         let duration = try await CaptureSegments.duration(of: movie)
+        if !recorder.lastInteractions.isEmpty {
+            if metadata.interactions == nil { metadata.interactions = [] }
+            for var interaction in recorder.lastInteractions where interaction.time < duration {
+                interaction.time += elapsed
+                metadata.interactions?.append(interaction)
+            }
+        }
         clips.append(
             CaptureSegment(
                 movie: movie, devices: sidecar, offset: offset, duration: duration,
@@ -161,6 +177,7 @@ public final class RecordingSequence {
         elapsed += duration
         metadata.markers = metadata.markers.filter { $0 <= elapsed }
         metadata.focus?.removeAll { $0.time > elapsed }
+        metadata.interactions?.removeAll { $0.time > elapsed }
         metadata.shortcuts.removeAll { $0.start >= elapsed || $0.end <= $0.start }
         if let last = metadata.shortcuts.indices.last {
             metadata.shortcuts[last].end = min(elapsed, metadata.shortcuts[last].end)
@@ -169,6 +186,7 @@ public final class RecordingSequence {
         for index in metadata.drawings.indices where metadata.drawings[index].end > elapsed {
             metadata.drawings[index].end = elapsed
         }
+        try? TakeJournal.write(clips, metadata: metadata, retakes: retakes, in: folder)
     }
 
     private func removeEmptyStagingFolder() {
@@ -191,6 +209,9 @@ public final class RecordingSequence {
                 PointerSample(time: cursor + min(clip.duration, sample.time), x: sample.x, y: sample.y)
             }
             clicks += clip.clicks.map(shifted)
+            if metadata.independentCursor == true && cursor > 0 {
+                motion.append(.init(time: cursor, x: -1, y: -1))
+            }
             motion += clip.motion.map(shifted)
             cursor += clip.duration
         }
@@ -199,6 +220,7 @@ public final class RecordingSequence {
             try? FileManager.default.removeItem(at: clip.movie)
             if let devices = clip.devices { try? FileManager.default.removeItem(at: devices) }
         }
+        TakeJournal.clear(in: folder)
         removeEmptyStagingFolder()
         return CaptureResult(movie: destination, clicks: clicks, motion: motion, metadata: metadata, retakes: retakes)
     }
@@ -219,7 +241,7 @@ private final class CaptureListeners {
 
     init(
         source: CaptureSource, shortcuts: Bool, focus: Bool, input: Bool,
-        shortcut: @escaping (String) -> Void, activation: @escaping (CGPoint) -> Void
+        shortcut: @escaping (String) -> Void, activation: @escaping (CGPoint, Bool) -> Void
     ) {
         if shortcuts {
             // The monitor never reads text, clipboard data, or individual unmodified keys.
@@ -254,7 +276,7 @@ private final class CaptureListeners {
                     {
                         continue
                     }
-                    activation(focus)
+                    activation(focus, true)
                     previous = focus
                     last = now
                 }
@@ -268,7 +290,7 @@ private final class CaptureListeners {
                     guard let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
                         let position = source.foregroundPosition(pid: app.processIdentifier)
                     else { return }
-                    activation(position)
+                    activation(position, false)
                 }
             }
         }
