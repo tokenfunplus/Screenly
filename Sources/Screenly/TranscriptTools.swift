@@ -124,11 +124,11 @@ private struct WordEditor: View {
                     } label: {
                         Text(verbatim: word.text.trimmingCharacters(in: .whitespacesAndNewlines))
                             .strikethrough(removed)
-                            .foregroundStyle(removed ? Color.record : .white)
+                            .foregroundStyle(removed ? Color.record : .primary)
                             .lineLimit(2)
                             .padding(.horizontal, 6).padding(.vertical, 4)
                             .background(
-                                index == selected ? Color.highlight : Color.white.opacity(0.09),
+                                index == selected ? Color.highlight : Color.surface,
                                 in: .rect(cornerRadius: 5))
                     }.buttonStyle(.plain)
                 }

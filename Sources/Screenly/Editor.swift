@@ -29,6 +29,10 @@ final class Editor: ObservableObject {
     @Published private(set) var time = 0.0
     @Published private(set) var playing = false
     @Published var tab = 0
+    @Published var clipDraft: ClipDraft?
+    @Published var selectedStepID: UUID?
+    @Published var showSteps = true
+    @Published var showInspector = true
     @Published var privacyTerms = ""
     @Published var selection: TimeSpan?
     @Published private(set) var versions = [ProjectVersion]()

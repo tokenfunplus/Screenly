@@ -132,7 +132,7 @@ public enum VideoCodec: String, Codable, Sendable, CaseIterable {
     case hevc = "HEVC"
 }
 
-public struct DeliveryOptions: Equatable, Sendable {
+public struct DeliveryOptions: Codable, Equatable, Sendable {
     public var longEdge: Int
     public var frameRate: Int
     public var codec: VideoCodec

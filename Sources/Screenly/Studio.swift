@@ -5,7 +5,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 enum Panel: String, Identifiable {
-    case source, cove, export, guideExport
+    case source, cove, export, guideExport, commands, languages, quality, queue, automation
     var id: String { rawValue }
 }
 
@@ -13,6 +13,15 @@ enum Phase { case idle, preparing, recording, pausing, paused, stopping }
 
 @MainActor
 final class Studio: NSObject, ObservableObject {
+    let recordingHUD = RecordingHUD()
+    @Published var pendingClip: ClipRecordingRequest?
+    @Published var libraryOpen = true
+    @Published var backgroundJob: UUID?
+    @Published var backgroundProgress = 0.0
+    @Published var backgroundETA: Double?
+    @Published var deliveryFailure: String?
+    var restoringQueue = false
+    var queueWorker: Task<Void, Never>?
     let recorder = ScreenRecorder()
     let cove = CoveSession()
     weak var window: NSWindow?
@@ -53,6 +62,7 @@ final class Studio: NSObject, ObservableObject {
 
     override init() {
         super.init()
+        restoreQueue()
         if let keys = UserDefaults.standard.stringArray(forKey: "recordingKeys"),
             keys.count == recordingKeys.count,
             keys.allSatisfy({ key in RecordingAction.letters.contains { $0.0 == key } })
@@ -89,7 +99,7 @@ final class Studio: NSObject, ObservableObject {
         guard canNavigate else { return }
         editor?.pause()
         if sheet == .export && tutorial == .choice { return }
-        panel = sheet == .export && tutorial == .illustrated ? .guideExport : sheet
+        panel = sheet == .export && tutorial.usesGuide ? .guideExport : sheet
     }
 
     func runJob(_ title: String, action: @escaping @MainActor () async throws -> Void) {
@@ -110,10 +120,18 @@ final class Studio: NSObject, ObservableObject {
 
     func cancel() { work?.cancel() }
 
+    func library() {
+        guard canNavigate else { return }
+        home()
+        libraryOpen = true
+    }
+
     func home() {
         guard canNavigate else { return }
         editor?.close()
         editor = nil
+        libraryOpen = false
+        pendingClip = nil
         tutorial = .video
         exported = nil
         sources = []
@@ -167,6 +185,7 @@ final class Studio: NSObject, ObservableObject {
             } else if countdownLeft > 0 {
                 cancelCountIn()
             } else if canNavigate, editor == nil, window?.attachedSheet == nil {
+                libraryOpen = false
                 if selection == nil {
                     reveal()
                     chooseSource()
@@ -218,6 +237,7 @@ final class Studio: NSObject, ObservableObject {
                 started = Date().addingTimeInterval(-recording.time)
                 phase = .recording
                 showTimer()
+                recordingHUD.present(studio: self)
                 if statusItem?.isVisible == true { window?.orderOut(nil) }
             } catch {
                 countdownLeft = 0
@@ -356,6 +376,7 @@ final class Studio: NSObject, ObservableObject {
     @objc private func toolFromMenu(_ item: NSMenuItem) { annotate(CaptureDrawing.Kind.allCases[item.tag]) }
 
     private func clearRecording() {
+        recordingHUD.dismiss()
         annotation.close()
         timer?.invalidate()
         timer = nil
@@ -367,6 +388,7 @@ final class Studio: NSObject, ObservableObject {
 
     func stopRecording(reason: String? = nil) {
         guard recordingActive, let recording else { return }
+        recordingHUD.dismiss()
         annotation.close()
         phase = .stopping
         updateClock()
@@ -422,18 +444,31 @@ final class Studio: NSObject, ObservableObject {
                     project.removeRange(TimeSpan(start: max(0, span.start), end: min(duration, span.end)))
                 }
             }
-            self.editor?.close()
-            let editor = Editor(project: project, file: file)
-            editor.report = { [weak self] message in self?.issue = message }
-            self.tutorial = newRecording ? .choice : .video
-            self.editor = editor
-            self.selection = nil
-            self.sources = []
-            self.exported = nil
-            self.recent = url
-            UserDefaults.standard.set(url, forKey: "recentMovie")
-            editor.start()
+            if newRecording, let request = self.pendingClip {
+                try project.save(to: file)
+                project = try await request.assemble(with: project, in: Self.recordings())
+            }
+            try self.installProject(project, newRecording: newRecording && self.pendingClip == nil)
         }
+    }
+
+    func installProject(_ project: Project, newRecording: Bool) throws {
+        let url = project.edit.source
+        let file = try Project.file(for: url)
+        try project.save(to: file)
+        pendingClip = nil
+        libraryOpen = false
+        self.editor?.close()
+        let editor = Editor(project: project, file: file)
+        editor.report = { [weak self] message in self?.issue = message }
+        self.tutorial = newRecording ? .choice : .video
+        self.editor = editor
+        self.selection = nil
+        self.sources = []
+        self.exported = nil
+        self.recent = url
+        UserDefaults.standard.set(url, forKey: "recentMovie")
+        editor.start()
     }
 
     func updateModels() {
@@ -486,7 +521,7 @@ final class Studio: NSObject, ObservableObject {
         }
     }
 
-    @Published var deliveries: [RenderDelivery] = []
+    @Published var deliveries: [RenderDelivery] = [] { didSet { saveQueue() } }
 
     func export(_ editor: Editor, ext: String, options: DeliveryOptions = .init(), queue: Bool = false) {
         let edit = editor.edit
@@ -511,7 +546,11 @@ final class Studio: NSObject, ObservableObject {
 
     func deliver(_ requests: [RenderDelivery], queued: Bool = true) {
         guard !requests.isEmpty, !running else { return }
-        guard RenderDelivery.valid(requests) else {
+        if queued {
+            startQueue()
+            return
+        }
+        guard RenderDelivery.valid(deliveries + requests) else {
             issue = L("Choose a different name to preserve the original movie.")
             return
         }
@@ -526,7 +565,7 @@ final class Studio: NSObject, ObservableObject {
                 try await task.write { [weak self] value in
                     Task { @MainActor in self?.fraction = value }
                 }
-                if queued { self.deliveries.removeAll { $0.id == task.id } }
+
                 self.exported = task.url
             }
         }

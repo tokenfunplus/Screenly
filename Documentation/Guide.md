@@ -2,31 +2,28 @@
 
 [Installation](../README.md#installation) · [Record](#record) · [Illustrated guides](#illustrated-guides) · [Edit and export](#edit-and-export) · [Use Cove](#use-cove) · [Local data](#local-data)
 
-Explore the [Studio tools](Studio.md), [recording controls](Recording.md) and [rendering options](Rendering.md) in Screenly 0.5.0.
+This guide covers Screenly 0.6.0. Start in **Home** to record, open a movie or restore an archive. Press Command-K to find a command or an inspector panel.
+
+[Projects, clips and recovery](Projects.md) · [Recording controls](Recording.md) · [Studio tools](Studio.md) · [Rendering options](Rendering.md)
 
 ## Language
 
-Use the globe in the toolbar for System, English, Simplified Chinese or Japanese. The choice is saved on this Mac. App controls update immediately. System dialogs use the macOS app language. Generated notes use the selected interface language. Choose the spoken language independently in **Captions**.
+Open **Settings → Language** for System, English, Simplified Chinese or Japanese. Choose System, Light or Dark under **Appearance**. Both preferences are saved on this Mac. App controls update immediately. System dialogs use the macOS app language. Generated notes use the selected interface language. Choose the spoken language independently in **Captions**.
 
 ## Record
 
-1. Choose **Display**, **Window** or **Area**, then **Select source**. Allow Screen & System Audio Recording in macOS when prompted. Reopen Screenly if macOS asks. For Area, drag a rectangle at least 64 points wide and tall. Press Escape to cancel.
-2. Check the preview still. Refresh it after changing the target. Choose **System audio** and **Microphone** independently. The microphone is off by default. Audio can contain sound from outside the visible region. Make sure everyone involved agrees to being recorded.
+1. Choose **New recording** (Command-N). Select **Display**, **Window** or **Area**, then **Select source**. Allow Screen & System Audio Recording in macOS when prompted. Reopen Screenly if macOS asks. For Area, drag a rectangle at least 64 points wide and tall. Press Escape to cancel.
+2. Check **Live preview** and the **Recording check** for free space, devices and permissions. Choose **System audio** and **Microphone** independently. With the microphone enabled, use **3s test** to hear a short sample. Audio can contain sound from outside the visible region. Make sure everyone involved agrees to being recorded.
 3. Click **Start recording**. Click the timer in the menu bar to stop. If it is hidden, click Screenly in the Dock and use **Stop recording**, or press Shift-Command-Period with Screenly active.
 4. The original H.264 movie stays in `~/Movies/Screenly`. Recording defaults to 30 fps. Studio can also target 60 fps and lets you set the maximum long edge up to 3840 pixels. Screenly excludes its own windows when capturing a display.
 
 ## Illustrated guides
 
-When you stop recording, choose what to make. **Video tutorial** opens the timeline described below. **Illustrated guide** creates a draft with a screenshot for each step. The toolbar switches between both views. Imported and reopened movies start in the video editor, where the same guide button is available.
+After recording, choose **Video tutorial**, **Illustrated guide** or **Interactive demo**. Switch formats in the editor to reuse the same steps. Leave **Cursor effects** on while recording for click targets. The **Steps** sidebar lets you select a screenshot and jump to the same moment in the video.
 
-1. Keep **Cursor effects** enabled to capture click targets. For an important moment without a click, add a recording marker or split the timeline. Screenly suggests up to 40 steps using retained clicks, markers, splits and visible Command shortcuts. It uses visible captions when there are no recorded actions, then samples the edited timeline if there are no captions. A marker can use the last visible caption that ended up to two seconds earlier in the same retained segment. A local text scan can identify the button under a click. No model is required.
-2. Edit the title, choose a step and write its instruction. Move the screenshot slider to pick a different frame. Click the picture to set a ring and arrow, or choose **Remove marker**. Use the arrows to reorder steps and the plus button to insert one. Changes save with the project. Undo also works after regenerating the draft.
-3. **Guide AI** can write instructions from the protected screenshots with a connected Cove vision model. With a writing model alone it can rewrite the existing text. **Translate guide** uses a writing model to replace the title and visible instructions in English, Simplified Chinese or Japanese. Export the first language before translating. Check the result against each picture.
-4. **Export** (Command-E) saves a new folder containing a README and relative PNG images, or one PDF with embedded screenshots. Choose the parent folder. Existing exports are preserved. Step timestamps follow edited time, including speed changes.
+For a silent recording, try [Auto tutorial](Studio.md#build-a-tutorial-from-screen-actions) with Cove. You can also generate steps locally and edit them by hand. Follow [Illustrated guides and interactive demos](Guides.md) to add markers, link steps, sync narration or export PDF, Markdown and standalone SVG files.
 
-Cuts hide steps at removed times. Restore the cut to show them again. Other edits do not automatically rewrite existing instructions. **Regenerate steps** replaces the entire draft, including hidden steps. For an updated picture, adjust just that step instead.
-
-Screenshots use the full recorded picture and recorded annotations, without video-only crops, zoom, camera overlays or captions. The preview and exporter reapply the current masks and blur sensitive text found by local OCR. Enter extra private terms for the current session only. Sensitive text in the title or instructions can block export until edited. Review all images, including edges outside the video crop, and add solid masks in the video editor if needed. Automated detection can miss private details. Project files store guide text and source locations, not screenshots.
+Check every screenshot before sharing. Guide framing can reveal areas outside the video crop. Review the pictures, hotspots and written instructions separately from the movie.
 
 ## Edit and export
 
@@ -36,7 +33,7 @@ Screenshots use the full recorded picture and recorded annotations, without vide
 - **Export** (Command-E) saves an MP4 with audio and visible captions, a silent looping GIF up to 30 seconds at 10 fps and 720 pixels on the long edge, or an SRT subtitle file. Choose a different name from the source. Changes to the movie do not modify the original.
 - **Privacy review** checks the retained footage and caption text. With Cove transcription enabled it can also check the final mix. See [Check and deliver](Studio.md#check-and-deliver).
 - **Export for platforms** creates YouTube, Shorts and Xiaohongshu versions with individual subtitles. See [batch export](Rendering.md#export-one-or-more-versions).
-- **New recording** (Command-N) returns to the recorder. **Resume last edit** reopens the most recent movie. Reopen other originals using Command-O. Screenly identifies the original by path, size and modification time. Moving or changing it starts a new edit.
+- Click the Screenly logo to return to **Home**. See [Projects, clips and recovery](Projects.md) to organize recordings, combine clips and back up an editable project.
 
 ## Use Cove
 
@@ -53,9 +50,10 @@ Cove is optional. Choose a build with **Settings → General → Desktop apps** 
 
 Screenly keeps unencrypted data in the following locations.
 
-- `~/Movies/Screenly` holds original recordings and optional camera movies. Imported videos remain in their original locations.
-- `~/Library/Application Support/Screenly/Projects` holds JSON edits, saved versions, media paths, pointer and focus metadata, shortcut labels, captions, glossary entries, mask positions and motion paths, notes and publishing drafts.
+- `~/Movies/Screenly` holds original recordings, optional camera movies, unfinished takes, assembled sequences and restored projects. Imported videos remain in their original locations.
+- `~/Library/Application Support/Screenly/Projects` holds JSON edits, saved versions, translated guides, media paths, pointer and focus metadata, shortcut labels, captions, glossary entries, mask positions and motion paths, notes and publishing drafts.
 - `~/Library/Application Support/Screenly/Narration` holds generated WAV clips referenced by edits and older versions. Restoring the original audio keeps those files for undo.
+- `~/Library/Application Support/Screenly/Queue/Exports.json` holds pending edits, captions and file paths while the export queue has entries.
 - `~/Library/Caches/Screenly` holds regenerable waveforms and transcript fragments. The app preferences include the last opened movie, interface language and reusable style settings.
 
-Preview stills stay in memory. Requested operations can send original audio, text or sampled screen frames to the paired local Cove service. Privacy masks do not change source files, cached text, draft content, camera footage or previously queued exports. Removing the app or disconnecting from Cove leaves local data in place. Close Screenly before clearing caches. Removing projects, narration or originals can prevent recovery of saved edits.
+Project archives include original media wherever you save them. Preview stills stay in memory. Requested operations can send original audio, text or sampled screen frames to the paired local Cove service. Privacy masks do not change source files, cached text, draft content, camera footage or previously queued exports. Removing the app or disconnecting from Cove leaves local data in place. Close Screenly before clearing caches. Removing projects, narration or originals can prevent recovery of saved edits.

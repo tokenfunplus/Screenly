@@ -73,50 +73,71 @@ struct Timeline: View {
     }
 
     private var tools: some View {
-        HStack(spacing: 3) {
-            icon("arrow.uturn.backward", "Undo", editor.undo)
-                .keyboardShortcut("z").disabled(!editor.canUndo)
-            icon("arrow.uturn.forward", "Redo", editor.redo)
-                .keyboardShortcut("z", modifiers: [.command, .shift]).disabled(!editor.canRedo)
-            history
-            Divider().frame(height: 16).padding(.horizontal, 3)
-            icon("scissors", "Split at playhead", editor.split).keyboardShortcut("b")
-            icon("rectangle.dashed", "Drag to select a source range") {
-                selecting.toggle()
-                if !selecting { editor.selection = nil }
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 3) {
+                editTools
+                Spacer(minLength: 4)
+                zoomTools
             }
-            .foregroundStyle(selecting ? Color.lavender : .primary)
-            .background(selecting ? Color.highlight.opacity(0.25) : .clear, in: .rect(cornerRadius: 6))
-            icon("selection.pin.in.out", "Select segment at playhead") {
-                editor.selection = editor.segment(at: editor.sourceTime)
+            VStack(spacing: 1) {
+                HStack(spacing: 3) {
+                    editTools
+                    Spacer(minLength: 0)
+                }
+                HStack(spacing: 3) {
+                    Spacer()
+                    zoomTools
+                }
             }
-            icon(
-                editor.copying ? "hourglass" : editor.copied ? "checkmark" : "doc.on.doc",
-                "Copy selection as an MP4 file", editor.copySelection
-            )
-            .disabled(editor.selection == nil || editor.copying)
-            icon("trash", "Cut selected range", editor.deleteSelection)
-                .keyboardShortcut(.delete, modifiers: .command).disabled(editor.selection == nil)
-            icon("arrow.uturn.left.circle", "Restore manual cuts in selection", editor.restoreSelection)
-                .disabled(editor.selection == nil || editor.project.manualRanges.isEmpty)
-            cutMenu
-            if let range = editor.selection {
-                Text(String(format: "%.2f s", range.duration))
-                    .lineLimit(1).font(.caption.monospacedDigit()).foregroundStyle(Color.lavender)
-            }
-            Spacer(minLength: 4)
-            icon("minus.magnifyingglass", "Zoom out") { zoom = max(1, zoom / 2) }
-                .disabled(zoom == 1)
-            Button {
-                zoom = 1
-            } label: {
-                Text("\(Int(zoom))×").monospacedDigit().frame(minWidth: 22)
-            }.buttonStyle(.plain).help(L("Fit timeline"))
-            icon("plus.magnifyingglass", "Zoom in") { zoom = min(16, zoom * 2) }
-                .disabled(zoom == 16)
-            icon("arrow.up.left.and.arrow.down.right", "Full screen preview", editor.previewFullScreen)
-                .keyboardShortcut("f", modifiers: [.command, .shift]).disabled(editor.preparing)
-        }.font(.system(size: 12, weight: .medium)).frame(height: 28)
+        }.font(.system(size: 12, weight: .medium))
+    }
+
+    @ViewBuilder private var editTools: some View {
+        icon("arrow.uturn.backward", "Undo", editor.undo)
+            .keyboardShortcut("z").disabled(!editor.canUndo)
+        icon("arrow.uturn.forward", "Redo", editor.redo)
+            .keyboardShortcut("z", modifiers: [.command, .shift]).disabled(!editor.canRedo)
+        history
+        Divider().frame(height: 16).padding(.horizontal, 3)
+        icon("scissors", "Split at playhead", editor.split).keyboardShortcut("b")
+        icon("rectangle.dashed", "Drag to select a source range") {
+            selecting.toggle()
+            if !selecting { editor.selection = nil }
+        }
+        .foregroundStyle(selecting ? Color.lavender : .primary)
+        .background(selecting ? Color.highlight.opacity(0.25) : .clear, in: .rect(cornerRadius: 6))
+        icon("selection.pin.in.out", "Select segment at playhead") {
+            editor.selection = editor.segment(at: editor.sourceTime)
+        }
+        icon(
+            editor.copying ? "hourglass" : editor.copied ? "checkmark" : "doc.on.doc",
+            "Copy selection as an MP4 file", editor.copySelection
+        )
+        .disabled(editor.selection == nil || editor.copying)
+        icon("trash", "Cut selected range", editor.deleteSelection)
+            .keyboardShortcut(.delete, modifiers: .command).disabled(editor.selection == nil)
+        icon("arrow.uturn.left.circle", "Restore manual cuts in selection", editor.restoreSelection)
+            .disabled(editor.selection == nil || editor.project.manualRanges.isEmpty)
+        cutMenu
+    }
+
+    @ViewBuilder private var zoomTools: some View {
+        if let range = editor.selection {
+            Text(String(format: "%.2f s", range.duration))
+                .lineLimit(1).font(.caption.monospacedDigit()).foregroundStyle(Color.lavender)
+        }
+        icon("minus.magnifyingglass", "Zoom out") { zoom = max(1, zoom / 2) }
+            .disabled(zoom == 1)
+        Button {
+            zoom = 1
+        } label: {
+            Text("\(Int(zoom))×").monospacedDigit().frame(minWidth: 22)
+        }.buttonStyle(.plain).help(L("Fit timeline"))
+        icon("plus.magnifyingglass", "Zoom in") { zoom = min(16, zoom * 2) }
+            .disabled(zoom == 16)
+        icon("arrow.up.left.and.arrow.down.right", "Full screen preview", editor.previewFullScreen)
+            .keyboardShortcut("f", modifiers: [.command, .shift]).disabled(editor.preparing)
+
     }
 
     private var history: some View {
@@ -182,7 +203,7 @@ struct Timeline: View {
             .accessibilityAdjustableAction {
                 editor.seek(editor.time + ($0 == .increment ? 1 : -1))
             }
-            Rectangle().fill(.white).frame(width: 2, height: trackHeight - 13)
+            Rectangle().fill(Color.primary).frame(width: 2, height: trackHeight - 13)
                 .offset(x: position - 1, y: 15).allowsHitTesting(false)
             handle(start: true, scale: scale)
             handle(start: false, scale: scale)
@@ -292,7 +313,7 @@ struct Timeline: View {
         for voice in editor.edit.voiceovers ?? [] {
             context.fill(block(voice.start, voice.end, 55, 5), with: .color(.mint))
         }
-        context.fill(block(0, duration, 80, 17), with: .color(.white.opacity(0.055)))
+        context.fill(block(0, duration, 80, 17), with: .color(.surface))
         for cue in editor.edit.captions {
             let rect = block(cue.start, cue.end, 80, 17).boundingRect.insetBy(dx: 0.5, dy: 0)
             guard rect.width > 0 else { continue }
@@ -304,7 +325,7 @@ struct Timeline: View {
                 clipped.draw(label, at: CGPoint(x: rect.minX + 4, y: rect.midY), anchor: .leading)
             }
         }
-        context.fill(block(0, duration, 100, 12), with: .color(.white.opacity(0.055)))
+        context.fill(block(0, duration, 100, 12), with: .color(.surface))
         for speed in editor.edit.speeds ?? [] {
             context.fill(block(speed.start, speed.end, 100, 12), with: .color(.indigo.opacity(0.6)))
         }
@@ -343,7 +364,7 @@ struct Timeline: View {
         }
         for split in editor.project.splits ?? [] {
             let tick = Path(CGRect(x: split * scale - 1, y: 21, width: 2, height: trackHeight - 23))
-            context.fill(tick, with: .color(.white.opacity(0.7)))
+            context.fill(tick, with: .color(.primary.opacity(0.7)))
         }
         for marker in editor.edit.capture?.markers ?? [] {
             let tick = Path(CGRect(x: marker * scale - 1.5, y: 9, width: 3, height: trackHeight - 11))

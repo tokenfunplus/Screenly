@@ -112,6 +112,7 @@ struct ConnectionPanel: View {
             Text(L("Cove has not confirmed disconnection. Retry, or revoke this connection in Cove."))
         } else {
             VStack(alignment: .leading, spacing: 16) {
+                ModelReadiness(cove: cove)
                 if !cove.transcriptionGranted {
                     Text(L("To generate captions, disconnect and pair again with Audio transcription enabled."))
                 } else if cove.speechModels.isEmpty {
@@ -161,6 +162,12 @@ struct ExportPanel: View {
                 Text(L("Export")).font(.title2.weight(.semibold))
                 Spacer()
                 Text(clockText(editor.duration)).foregroundStyle(Color.muted).monospacedDigit()
+            }
+            HStack {
+                Label(L("Video tutorial"), systemImage: "film").foregroundStyle(Color.lavender)
+                Spacer()
+                Button(L("Quality check")) { studio.panel = .quality }
+                Button(L("Versions")) { studio.panel = .languages }
             }
             Picker(L("Format"), selection: $format) {
                 Text("MP4").tag("mp4")
@@ -228,7 +235,7 @@ struct ExportPanel: View {
                 HStack {
                     Text(L("Export queue")).font(.headline)
                     Spacer()
-                    Button(L("Run queue")) { studio.deliver(studio.deliveries) }
+                    Button(L("Run queue")) { studio.deliver(studio.deliveries) }.disabled(studio.backgroundJob != nil)
                 }
                 ScrollView {
                     VStack(spacing: 6) {
@@ -242,7 +249,7 @@ struct ExportPanel: View {
                                 } label: {
                                     Image(systemName: "trash").accessibilityLabel(L("Remove from queue"))
                                 }
-                                .buttonStyle(.plain)
+                                .buttonStyle(.plain).disabled(studio.backgroundJob == delivery.id)
                             }
                         }
                     }.padding(.trailing, 10)

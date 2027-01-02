@@ -19,6 +19,10 @@ public final class CoveSession: ObservableObject {
     @Published public private(set) var speechModels: [LocalModel] = []
     @Published public private(set) var transcriptionGranted = false
 
+    @Published public private(set) var voiceGranted = false
+    @Published public private(set) var visionGranted = false
+    @Published public private(set) var timingGranted = false
+    @Published public private(set) var imageGranted = false
     @Published public private(set) var voices = [LocalModel]()
     @Published public private(set) var vision = [LocalModel]()
     @Published public private(set) var images = [LocalModel]()
@@ -53,6 +57,10 @@ public final class CoveSession: ObservableObject {
         let tools = try await cove.tools()
         try Task.checkCancellation()
         guard client === cove, !disconnectPending else { throw CoveError.disconnected }
+        voiceGranted = tools.capabilities.contains(.speech)
+        visionGranted = tools.capabilities.contains(.vision)
+        timingGranted = tools.capabilities.contains(.timing)
+        imageGranted = tools.capabilities.contains(.image)
         chatModels = models
         speechModels = tools.models(for: .transcribe)
         images = tools.models(for: .image)
@@ -89,6 +97,10 @@ public final class CoveSession: ObservableObject {
 
     private func clear() {
         client = nil
+        voiceGranted = false
+        visionGranted = false
+        timingGranted = false
+        imageGranted = false
         connected = false
         disconnectPending = false
         chatModels = []

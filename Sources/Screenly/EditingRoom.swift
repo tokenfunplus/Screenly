@@ -7,64 +7,91 @@ struct EditingRoom: View {
     @ObservedObject var editor: Editor
     @ObservedObject var cove: CoveSession
 
+    static let inspectorNames = [
+        "Style", "Captions", "AI Notes", "AI Cut", "Transcript", "Studio AI", "Clips", "Brand kit",
+    ]
+    static let icons = [
+        "paintpalette", "captions.bubble", "text.alignleft", "scissors", "text.magnifyingglass", "sparkles",
+        "rectangle.stack", "seal",
+    ]
     var body: some View {
-        HStack(spacing: 0) {
+        HSplitView {
             VStack(spacing: 0) {
                 ZStack {
-                    Color.black.opacity(0.27)
+                    Color.black.opacity(0.13)
                     PlayerSurface(player: editor.player)
-                        .padding(22).contentShape(Rectangle()).onTapGesture { editor.togglePlay() }
+                        .padding(16).contentShape(Rectangle()).onTapGesture { editor.togglePlay() }
                     if editor.preparing { ProgressView().controlSize(.small) }
                 }
                 playbackBar
                 Timeline(editor: editor)
-            }
-            Rectangle().fill(Color.hairline).frame(width: 1)
-            VStack(spacing: 0) {
-                let tabs = ["Style", "Captions", "Transcript", "AI Cut", "AI Notes", "Studio AI"]
-                let order = [0, 1, 4, 3, 2, 5]
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 3), spacing: 4) {
-                    ForEach(tabs.indices, id: \.self) { index in
-                        let active = editor.tab == order[index]
-                        Button {
-                            editor.tab = order[index]
-                        } label: {
-                            Text(L(tabs[index])).lineLimit(1).minimumScaleFactor(0.75)
-                                .font(.callout.weight(.medium))
-                                .frame(maxWidth: .infinity, minHeight: 29)
-                                .background(active ? Color.highlight : .clear, in: .rect(cornerRadius: 7))
-                                .contentShape(Rectangle())
-                        }.buttonStyle(.plain).accessibilityAddTraits(active ? .isSelected : [])
-                    }
-                }.padding(4).background(Color.card, in: .rect(cornerRadius: 10)).padding(14)
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 18) {
-                        switch editor.tab {
-                        case 1: captions
-                        case 2: notes
-                        case 3: SpeechEdits(studio: studio, editor: editor, cove: cove)
-                        case 4: TranscriptTools(editor: editor)
-                        case 5: CreativePanel(studio: studio, editor: editor, cove: cove)
-                        default:
-                            style
-                            RenderTools(editor: editor)
+            }.frame(minWidth: 390)
+            if editor.showInspector {
+                VStack(spacing: 0) {
+                    HStack(spacing: 3) {
+                        ForEach([0, 6, 1, 4, 3, 5, 2, 7], id: \.self) { i in
+                            let active = editor.tab == i
+                            Button {
+                                editor.tab = i
+                            } label: {
+                                Image(systemName: Self.icons[i]).font(.system(size: 14, weight: .medium))
+                                    .frame(maxWidth: .infinity, minHeight: 32)
+                                    .contentShape(Rectangle()).foregroundStyle(active ? Color.white : Color.muted)
+                                    .background(active ? Color.highlight : Color.clear, in: .rect(cornerRadius: 7))
+                            }.buttonStyle(.plain).help(L(Self.inspectorNames[i]))
+                                .accessibilityLabel(L(Self.inspectorNames[i])).accessibilityAddTraits(
+                                    active ? .isSelected : [])
                         }
-                    }.frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 20).padding(.bottom, 20)
-                }
-                .id(editor.tab)
-                Divider()
-                Button {
-                    NSWorkspace.shared.activateFileViewerSelecting([editor.project.edit.source])
-                } label: {
-                    Label(L("Show original in Finder"), systemImage: "folder")
-                }.buttonStyle(.plain).foregroundStyle(Color.muted).padding(16)
-            }.frame(width: 338).background(Color.white.opacity(0.018))
+                    }.padding(4).background(Color.surface, in: .rect(cornerRadius: 10)).padding(12)
+                    HStack {
+                        Text(L(Self.inspectorNames[editor.tab])).font(.title3.weight(.semibold))
+                        Spacer()
+                        Menu {
+                            ForEach(Self.inspectorNames.indices, id: \.self) { i in
+                                Button(L(Self.inspectorNames[i])) { editor.tab = i }
+                            }
+                        } label: {
+                            Image(systemName: "chevron.down.circle")
+                        }.menuStyle(.borderlessButton).fixedSize()
+                    }.padding(.horizontal, 18).padding(.bottom, 10)
+                    Divider()
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 16) {
+                            switch editor.tab {
+                            case 1: captions
+                            case 2: notes
+                            case 3: SpeechEdits(studio: studio, editor: editor, cove: cove)
+                            case 4: TranscriptTools(editor: editor)
+                            case 5: CreativePanel(studio: studio, editor: editor, cove: cove)
+                            case 6: ClipPanel(studio: studio, editor: editor)
+                            case 7: RenderTools(editor: editor, brandOnly: true)
+                            default:
+                                style
+                                RenderTools(editor: editor)
+                            }
+                        }.frame(maxWidth: .infinity, alignment: .leading).padding(18)
+                    }.id(editor.tab)
+                    Divider()
+                    HStack {
+                        Button {
+                            NSWorkspace.shared.activateFileViewerSelecting([editor.project.edit.source])
+                        } label: {
+                            Label(L("Show original in Finder"), systemImage: "folder")
+                        }
+                        Spacer()
+                        Button {
+                            studio.saveArchive(editor)
+                        } label: {
+                            Image(systemName: "shippingbox").accessibilityLabel(L("Pack project"))
+                        }.help(L("Pack project"))
+                    }.buttonStyle(.plain).foregroundStyle(Color.muted).padding(14)
+                }.frame(minWidth: 306, idealWidth: 342, maxWidth: 465).background(Color.card)
+            }
         }
     }
 
     private var playbackBar: some View {
-        HStack(spacing: 17) {
+        HStack(spacing: 11) {
             Button {
                 editor.seek(editor.time - 5)
             } label: {
@@ -146,6 +173,7 @@ struct EditingRoom: View {
                 .disabled(
                     editor.edit.clicks.isEmpty && editor.edit.motion.isEmpty
                         && (editor.edit.capture?.focus ?? []).isEmpty)
+            CursorControls(editor: editor)
             Toggle(L("Cursor halo"), isOn: $editor.project.edit.style.showHalo).disabled(editor.edit.motion.isEmpty)
             Toggle(L("Click highlights"), isOn: $editor.project.edit.style.showClicks).disabled(
                 editor.edit.clicks.isEmpty)

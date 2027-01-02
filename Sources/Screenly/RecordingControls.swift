@@ -60,7 +60,13 @@ struct RecordingControls: View {
                 }.buttonStyle(CapsuleButton())
                 Text(L("Annotations appear in edits and exports. They do not hide content in the original."))
                     .foregroundStyle(Color.muted).font(.caption)
-                Button(L("Hide controls")) { studio.window?.orderOut(nil) }.buttonStyle(CapsuleButton())
+                HStack {
+                    Button(L("Floating controls")) {
+                        studio.recordingHUD.floating = true
+                        studio.recordingHUD.present(studio: studio)
+                    }
+                    Button(L("Hide controls")) { studio.window?.orderOut(nil) }
+                }.buttonStyle(CapsuleButton())
             } else if studio.countdownLeft > 0 {
                 Text("\(studio.countdownLeft)").font(.system(size: 94, weight: .bold, design: .rounded))
                 Text(L("Get ready")).foregroundStyle(.secondary)
@@ -139,6 +145,6 @@ struct RecordingPreferences: View {
                 .onChange(of: studio.recordingKeys) { _, _ in studio.updateRecordingShortcuts() }
             }
         }
-        .toggleStyle(.switch).controlSize(.small).padding(20).frame(width: 434).preferredColorScheme(.dark)
+        .toggleStyle(.switch).controlSize(.small).padding(20).frame(width: 434)
     }
 }

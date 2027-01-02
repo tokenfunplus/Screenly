@@ -8,17 +8,27 @@ extension Color {
             .sRGB, red: Double(rgb >> 16) / 255, green: Double((rgb >> 8) & 255) / 255,
             blue: Double(rgb & 255) / 255)
     }
-    static let shell = Color(rgb: 0x151519)
-    static let card = Color(rgb: 0x202025)
-    static let hairline = Color.white.opacity(0.10)
-    static let lavender = Color(rgb: 0xB8ABFF)
-    static let highlight = Color(rgb: 0x846AF4)
-    static let muted = Color(rgb: 0xAAA8B6)
+    static func adaptive(_ light: UInt32, _ dark: UInt32) -> Color {
+        Color(
+            nsColor: NSColor(name: nil) { appearance in
+                let rgb = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
+                return NSColor(
+                    srgbRed: CGFloat(rgb >> 16) / 255, green: CGFloat((rgb >> 8) & 255) / 255,
+                    blue: CGFloat(rgb & 255) / 255, alpha: 1)
+            })
+    }
+    static let shell = adaptive(0xF5F5F9, 0x151519)
+    static let card = adaptive(0xFFFFFF, 0x202025)
+    static let surface = adaptive(0xEAEAF1, 0x2B2B32)
+    static let hairline = adaptive(0xDADAE4, 0x36363F)
+    static let lavender = adaptive(0x593AC4, 0xB8ABFF)
+    static let highlight = adaptive(0x6946DC, 0x775CD9)
+    static let muted = adaptive(0x606070, 0xB2B1C0)
     static let record = Color(rgb: 0xF15C60)
 }
 
 struct CapsuleButton: ButtonStyle {
-    var fill: Color = Color.white.opacity(0.07)
+    var fill: Color = .surface
     var large = false
     @Environment(\.isEnabled) var enabled
     @State private var hover = false
@@ -26,13 +36,13 @@ struct CapsuleButton: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.system(size: large ? 15 : 13, weight: .semibold))
-            .foregroundStyle(.white)
+            .foregroundStyle(fill == Color.surface || fill == Color.card ? Color.primary : Color.white)
             .padding(.horizontal, large ? 17 : 12)
             .frame(maxWidth: large ? .infinity : nil, minHeight: large ? 45 : 32)
             .background(fill, in: RoundedRectangle(cornerRadius: large ? 12 : 9))
             .overlay {
                 RoundedRectangle(cornerRadius: large ? 12 : 9)
-                    .strokeBorder(.white.opacity(hover ? 0.22 : 0.08))
+                    .strokeBorder(Color.primary.opacity(hover ? 0.24 : 0.05))
             }
             .brightness(configuration.isPressed ? -0.1 : hover ? 0.055 : 0)
             .opacity(enabled ? 1 : 0.43)
@@ -49,7 +59,7 @@ struct BrandMark: View {
                     LinearGradient(
                         colors: [.lavender, .highlight, Color(rgb: 0x5634DB)],
                         startPoint: .topLeading, endPoint: .bottomTrailing))
-            Image(systemName: "viewfinder").font(.system(size: 20, weight: .medium))
+            Image(systemName: "viewfinder").foregroundStyle(.white).font(.system(size: 20, weight: .medium))
             Circle().fill(.white).frame(width: 9, height: 9)
         }.frame(width: 30, height: 30)
     }
@@ -73,7 +83,7 @@ private struct WindowReader: NSViewRepresentable {
 
 struct Workspace: View {
     @ObservedObject var studio: Studio
-    @State private var library = false
+    @AppStorage("appearance") private var appearance = "system"
     @State private var targeted = false
     @AppStorage("interfaceLanguage") private var language = "system"
 
@@ -86,31 +96,22 @@ struct Workspace: View {
                     recording
                 } else if let editor = studio.editor {
                     Group {
-                        switch studio.tutorial {
-                        case .choice: TutorialChoice(studio: studio, editor: editor)
-                        case .video: EditingRoom(studio: studio, editor: editor, cove: studio.cove)
-                        case .illustrated: GuideRoom(studio: studio, editor: editor, cove: studio.cove)
+                        if studio.tutorial == .choice {
+                            TutorialChoice(studio: studio, editor: editor)
+                        } else {
+                            StudioCanvas(studio: studio, editor: editor)
                         }
                     }.id(ObjectIdentifier(editor))
-                        .overlay(alignment: .bottom) {
-                            if let url = studio.exported {
-                                HStack(spacing: 15) {
-                                    Image(systemName: "checkmark.circle.fill").foregroundStyle(.mint)
-                                    Text(L("Export complete"))
-                                    Button(L("Show in Finder")) {
-                                        NSWorkspace.shared.activateFileViewerSelecting([url])
-                                    }
-                                    Button {
-                                        studio.exported = nil
-                                    } label: {
-                                        Image(systemName: "xmark").accessibilityLabel(L("Close"))
-                                    }.buttonStyle(.plain)
-                                }.padding(12).background(.thickMaterial, in: .rect(cornerRadius: 12))
-                                    .shadow(radius: 10).padding(14)
-                            }
-                        }
+                } else if studio.libraryOpen {
+                    ProjectLibrary(studio: studio)
                 } else {
+                    if studio.pendingClip != nil { PendingClipBanner(studio: studio) }
                     RecorderView(studio: studio)
+                }
+            }
+            .overlay(alignment: .bottom) {
+                if let url = studio.exported, studio.phase == .idle {
+                    ShareStrip(studio: studio, url: url).padding(12)
                 }
             }
             .disabled(studio.running)
@@ -134,12 +135,15 @@ struct Workspace: View {
         } isTargeted: {
             targeted = $0
         }
-        .sheet(isPresented: $library) {
-            ProjectLibrary(studio: studio).preferredColorScheme(.dark).tint(.highlight)
-        }
+        .preferredColorScheme(appearance == "system" ? nil : (appearance == "dark" ? .dark : .light))
         .sheet(item: $studio.panel) { choice in
             Group {
                 switch choice {
+                case .commands: CommandPalette(studio: studio)
+                case .queue: QueuePanel(studio: studio)
+                case .languages: if let editor = studio.editor { LanguageDesk(studio: studio, editor: editor) }
+                case .quality: if let editor = studio.editor { QualityDesk(studio: studio, editor: editor) }
+                case .automation: if let editor = studio.editor { AutoTutorial(studio: studio, editor: editor) }
                 case .source: SourcePanel(studio: studio)
                 case .cove: ConnectionPanel(studio: studio, cove: studio.cove)
                 case .guideExport:
@@ -149,7 +153,7 @@ struct Workspace: View {
                 }
             }
             .interactiveDismissDisabled(studio.running)
-            .preferredColorScheme(.dark)
+            .preferredColorScheme(appearance == "system" ? nil : (appearance == "dark" ? .dark : .light))
             .tint(.highlight)
             .studioError(studio, inSheet: true)
         }
@@ -157,67 +161,81 @@ struct Workspace: View {
     }
 
     private var header: some View {
-        HStack(spacing: 12) {
-            BrandMark()
-            Text("Screenly").font(.system(size: 19, weight: .semibold, design: .rounded))
+        HStack(spacing: 10) {
+            Button {
+                studio.library()
+            } label: {
+                HStack(spacing: 8) {
+                    BrandMark()
+                    Text("Screenly").font(.system(size: 18, weight: .semibold, design: .rounded))
+                }
+            }.buttonStyle(.plain).help(L("Home")).disabled(studio.phase != .idle)
             if let editor = studio.editor {
                 Image(systemName: "chevron.right").foregroundStyle(.tertiary)
-                Text(editor.project.edit.source.deletingPathExtension().lastPathComponent)
-                    .font(.body.weight(.medium)).lineLimit(1).truncationMode(.middle)
+                Text(verbatim: editor.project.edit.source.deletingPathExtension().lastPathComponent)
+                    .lineLimit(1).truncationMode(.middle).foregroundStyle(Color.muted).frame(
+                        maxWidth: 185, alignment: .leading)
             }
-            Spacer()
+            Spacer(minLength: 4)
             if studio.phase == .idle {
+                if !studio.deliveries.isEmpty || studio.backgroundJob != nil || studio.deliveryFailure != nil {
+                    Button {
+                        studio.present(.queue)
+                    } label: {
+                        if studio.backgroundJob != nil {
+                            ProgressView(value: studio.backgroundProgress).frame(width: 64)
+                        } else {
+                            Label(
+                                "\(studio.deliveries.count)",
+                                systemImage: studio.deliveryFailure != nil ? "exclamationmark.circle" : "tray.full")
+                        }
+                    }.help(L("Export queue"))
+                }
                 Button {
-                    library = true
+                    studio.present(.commands)
                 } label: {
-                    Image(systemName: "rectangle.stack").accessibilityLabel(L("Project library"))
-                }.buttonStyle(CapsuleButton()).help(L("Project library"))
+                    HStack(spacing: 5) {
+                        Image(systemName: "command")
+                        Text("K").font(.caption.weight(.semibold))
+                    }
+                }.help(L("Commands")).accessibilityLabel(L("Commands"))
                 Menu {
                     Picker(L("Language"), selection: $language) {
-                        ForEach(InterfaceLanguage.allCases, id: \.rawValue) { option in
-                            Text(verbatim: option.displayName).tag(option.rawValue)
+                        ForEach(InterfaceLanguage.allCases, id: \.rawValue) { language in
+                            Text(verbatim: language.displayName).tag(language.rawValue)
                         }
-                    }.pickerStyle(.inline)
+                    }
+                    Picker(L("Appearance"), selection: $appearance) {
+                        Text(L("System")).tag("system")
+                        Text(L("Light")).tag("light")
+                        Text(L("Dark")).tag("dark")
+                    }
+                    Divider()
+                    Button(L("Home")) { studio.library() }
+                    Button(L("New recording")) { studio.home() }
+                    Button(L("Open movie")) { studio.chooseVideo() }
+                    Button(L("Open project folder")) { studio.openArchive() }
+                    if let editor = studio.editor {
+                        Button(L("Pack project")) { studio.saveArchive(editor) }
+                    }
+                    Button(L("Export queue")) { studio.present(.queue) }
                 } label: {
-                    Label(L("Language"), systemImage: "globe").labelStyle(.iconOnly)
+                    Image(systemName: "slider.horizontal.3")
                 }
-                .menuStyle(.borderlessButton).fixedSize().help(L("Language"))
-                .accessibilityLabel(L("Language"))
-                if studio.editor != nil {
-                    Button {
-                        studio.home()
-                    } label: {
-                        Label(L("New recording"), systemImage: "plus")
-                    }
-                } else {
-                    Button {
-                        studio.chooseVideo()
-                    } label: {
-                        Label(L("Open movie"), systemImage: "folder")
-                    }
-                }
+                .menuStyle(.borderlessButton).fixedSize().help(L("Settings"))
+                .accessibilityLabel(L("Settings"))
                 CoveButton(studio: studio, cove: studio.cove)
                 if studio.editor != nil && studio.tutorial != .choice {
-                    Button {
-                        studio.selectTutorial(studio.tutorial == .video ? .illustrated : .video)
-                    } label: {
-                        if studio.tutorial == .video {
-                            Label(L("Illustrated guide"), systemImage: "doc.richtext")
-                        } else {
-                            Label(L("Video tutorial"), systemImage: "film")
-                        }
-                    }
                     Button {
                         studio.present(.export)
                     } label: {
                         Label(L("Export"), systemImage: "square.and.arrow.up")
-                    }
-                    .buttonStyle(CapsuleButton(fill: .highlight))
+                    }.buttonStyle(CapsuleButton(fill: .highlight))
                 }
             }
         }
         .buttonStyle(CapsuleButton())
-        .padding(.leading, 88).padding(.trailing, 20).frame(height: 64)
+        .padding(.leading, 83).padding(.trailing, 18).frame(height: 60)
         .background(WindowDragGestureArea())
     }
 

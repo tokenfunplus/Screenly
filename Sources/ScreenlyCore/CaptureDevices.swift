@@ -21,10 +21,12 @@ final class CaptureDevices: NSObject, AVCaptureFileOutputRecordingDelegate {
         }
     }
 
-    func prepare(camera: Bool, microphone: Bool) async throws {
+    func prepare(camera: Bool, microphone: Bool, cameraID: String? = nil, microphoneID: String? = nil) async throws {
         for type: AVMediaType in [AVMediaType.video, .audio] {
             if type == .video ? !camera : !microphone { continue }
-            guard let source = AVCaptureDevice.default(for: type) else { throw CaptureIssue.device }
+            let requested = type == .video ? cameraID : microphoneID
+            let device = requested.map { AVCaptureDevice(uniqueID: $0) } ?? AVCaptureDevice.default(for: type)
+            guard let source = device, source.isConnected, source.hasMediaType(type) else { throw CaptureIssue.device }
             let input = try AVCaptureDeviceInput(device: source)
             guard capture.canAddInput(input) else { throw CaptureIssue.device }
             capture.addInput(input)

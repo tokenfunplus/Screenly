@@ -58,6 +58,9 @@ public struct VideoStyle: Codable, Equatable, Sendable {
     public var zoom: Double = 1.55
     public var showClicks = true
     public var showHalo = true
+    public var cursor: CursorStyle?
+    public var openingTitle: String?
+    public var closingTitle: String?
     public var showCaptions = true
     public var aspect: CanvasAspect?
     public var detailPanel: Bool?

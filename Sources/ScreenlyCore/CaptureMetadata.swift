@@ -18,12 +18,29 @@ public struct CaptureDrawing: Codable, Equatable, Sendable {
     }
 }
 
+public struct CursorInteraction: Codable, Equatable, Sendable {
+    public enum Kind: String, Codable, Sendable { case drag, scroll, typingFocus }
+    public var time: Double
+    public var kind: Kind
+    public var x: Double
+    public var y: Double
+
+    public init(time: Double, kind: Kind, x: Double, y: Double) {
+        self.time = time
+        self.kind = kind
+        self.x = x
+        self.y = y
+    }
+}
+
 public struct CaptureMetadata: Codable, Equatable, Sendable {
     public var camera: URL?
     public var markers: [Double]
     public var focus: [PointerSample]? = nil
     public var shortcuts: [Caption]
     public var drawings: [CaptureDrawing]
+    public var independentCursor: Bool?
+    public var interactions: [CursorInteraction]?
     public var fps: Int
 
     public init(
@@ -55,6 +72,9 @@ public struct RecordingOptions: Sendable {
     public var resolution: RecordingResolution = .retina
     public var fps = 30
     public var camera = false
+    public var cameraID: String?
+    public var microphoneID: String?
+    public var independentCursor = true
     public var cleanDesktop = false
     public var showShortcuts = false
     public var inputFocus = false

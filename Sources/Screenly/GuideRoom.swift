@@ -5,107 +5,53 @@ struct GuideRoom: View {
     @ObservedObject var studio: Studio
     @ObservedObject var editor: Editor
     @ObservedObject var cove: CoveSession
-    @State private var selected: UUID?
-    @State private var replacing = false
+    @State private var previewing = false
+    @State private var confirmingSync = false
+    @State private var narrate = false
 
     private var steps: [GuideStep] { editor.visibleGuide?.steps ?? [] }
-    private var active: GuideStep? { steps.first { $0.id == selected } ?? steps.first }
+    private var active: GuideStep? { steps.first { $0.id == editor.selectedStepID } ?? steps.first }
+    private var interactive: Bool { studio.tutorial == .interactive }
 
     var body: some View {
-        HStack(spacing: 0) {
-            sidebar
-            Divider()
-            VStack(spacing: 14) {
-                toolbar
-                if let step = active {
-                    GuideDetail(editor: editor, step: step).id(step.id)
-                } else {
-                    ContentUnavailableView {
-                        Label(L("Illustrated guide"), systemImage: "doc.richtext")
-                    } description: {
-                        Text(L("Build from the current edit or add a step at the playhead."))
-                    } actions: {
-                        HStack {
-                            Button(L("Generate steps")) { regenerate() }
-                            Button(L("Add step at playhead")) { addStep() }
-                        }.disabled(editor.guidePending)
-                    }
-                }
-                if let warning = editor.guideWarning {
-                    Text(warning).foregroundStyle(.orange).font(.callout).lineLimit(2)
-                }
-            }.padding(20).frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-        .buttonStyle(CapsuleButton())
-        .confirmationDialog(
-            L("Replace all steps, including hidden steps?"), isPresented: $replacing,
-            titleVisibility: .visible
-        ) {
-            Button(L("Regenerate steps"), role: .destructive) { studio.generateGuide(editor) }
-            Button(L("Cancel"), role: .cancel) {}
-        }
-        .onChange(of: editor.guidePending) { wasPending, waiting in
-            if wasPending && !waiting && editor.project.guide == nil { studio.generateGuide(editor) }
-        }
-    }
-
-    private var sidebar: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Text(localizedFormat("%d steps", steps.count)).font(.headline)
-                Spacer()
-                icon("plus", "Add step") { addStep() }.disabled(editor.guidePending)
-                icon("arrow.clockwise", "Regenerate steps", regenerate).disabled(editor.guidePending)
-            }.padding(.horizontal, 15).padding(.top, 20)
-            let omitted = (editor.project.guide?.steps.count ?? 0) - steps.count
-            if omitted > 0 {
-                Text(localizedFormat("%d steps hidden by video cuts", omitted))
-                    .font(.callout).foregroundStyle(.orange).padding(.horizontal, 15)
-            }
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(spacing: 6) {
-                        let rows = steps
-                        let current = active?.id
-                        ForEach(Array(rows.enumerated()), id: \.element.id) { index, step in
-                            Button {
-                                selected = step.id
-                                editor.seek(editor.edit.outputTime(at: step.time))
-                            } label: {
-                                VStack(alignment: .leading, spacing: 6) {
-                                    HStack {
-                                        Text(localizedFormat("Step %d", index + 1)).font(.headline)
-                                        Spacer()
-                                        Text(clockText(editor.edit.outputTime(at: step.time))).font(
-                                            .callout.monospacedDigit())
-                                    }.foregroundStyle(current == step.id ? Color.lavender : Color.muted)
-                                    Text(verbatim: step.text).lineLimit(2).multilineTextAlignment(.leading)
-                                }.frame(maxWidth: .infinity, alignment: .leading).padding(12)
-                                    .background(
-                                        current == step.id ? Color.highlight.opacity(0.2) : Color.card,
-                                        in: .rect(cornerRadius: 10)
-                                    )
-                                    .contentShape(Rectangle())
-                            }.buttonStyle(.plain).id(step.id)
-                                .accessibilityAddTraits(current == step.id ? .isSelected : [])
-                        }
-                    }.padding(.horizontal, 12)
-                }
-                .onChange(of: active?.id, initial: true) { _, id in
-                    selected = id
-                    if let id { proxy.scrollTo(id) }
+        VStack(spacing: 12) {
+            toolbar
+            if let step = active {
+                GuideDetail(editor: editor, step: step, interactive: interactive).id(step.id)
+            } else {
+                ContentUnavailableView {
+                    Label(
+                        L(interactive ? "Interactive demo" : "Illustrated guide"),
+                        systemImage: interactive ? "cursorarrow.click" : "doc.richtext")
+                } description: {
+                    Text(L("Build from the current edit or add a step at the playhead."))
+                } actions: {
+                    Button(L("Generate steps")) { studio.generateGuide(editor) }
+                        .disabled(editor.guidePending || editor.project.guide?.steps.isEmpty == false)
                 }
             }
-            Divider()
-            VStack(alignment: .leading, spacing: 9) {
-                Label(L("Screenshot privacy"), systemImage: "checkmark.shield").font(.headline)
-                TextField(L("Names or phrases, separated by commas"), text: $editor.privacyTerms)
-                    .textFieldStyle(.roundedBorder)
-                Text(L("Masks and automatic blur apply to screenshots. Extra terms last for this session."))
-                    .foregroundStyle(Color.muted).font(.callout).fixedSize(horizontal: false, vertical: true)
-                PrivacyReviewButton(studio: studio, editor: editor)
-            }.padding(.horizontal, 16).padding(.bottom, 16)
-        }.frame(width: 284).background(Color.white.opacity(0.018))
+            if let warning = editor.guideWarning {
+                Text(warning).foregroundStyle(.orange).font(.callout).lineLimit(2)
+            }
+        }.padding(18).frame(maxWidth: .infinity, maxHeight: .infinity)
+            .buttonStyle(CapsuleButton())
+            .onChange(of: editor.guidePending) { wasPending, waiting in
+                if wasPending && !waiting && editor.project.guide == nil { studio.generateGuide(editor) }
+            }
+            .confirmationDialog(
+                L("Replace current captions and narration with these steps?"), isPresented: $confirmingSync,
+                titleVisibility: .visible
+            ) {
+                Button(narrate ? L("Sync and narrate") : L("Sync captions")) {
+                    studio.syncSteps(editor, narrate: narrate)
+                }
+                Button(L("Cancel"), role: .cancel) {}
+            }
+            .sheet(isPresented: $previewing) {
+                if let guide = editor.visibleGuide {
+                    GuideDemoPlayer(guide: guide, edit: editor.edit, terms: editor.guideTerms)
+                }
+            }
     }
 
     private var toolbar: some View {
@@ -114,13 +60,27 @@ struct GuideRoom: View {
                 L("Guide title"),
                 text: Binding(
                     get: { editor.project.guide?.title ?? "" },
-                    set: { editor.project.guide?.title = String($0.prefix(160)) }
-                )
+                    set: { editor.project.guide?.title = String($0.prefix(160)) })
             ).font(.title2.weight(.semibold)).textFieldStyle(.plain)
                 .disabled(editor.project.guide == nil)
             icon("arrow.uturn.backward", "Undo", editor.undo).disabled(!editor.canUndo).keyboardShortcut("z")
             icon("arrow.uturn.forward", "Redo", editor.redo).disabled(!editor.canRedo)
                 .keyboardShortcut("z", modifiers: [.command, .shift])
+            Menu {
+                Button(L("Sync captions")) {
+                    narrate = false
+                    confirmingSync = true
+                }
+                Button(L("Sync and narrate")) {
+                    narrate = true
+                    confirmingSync = true
+                }
+                .disabled(
+                    !cove.connected
+                        || studio.voiceID(editor.visibleGuide?.language ?? InterfaceLanguage.current.resolved) == nil)
+            } label: {
+                Label(L("Sync to video"), systemImage: "arrow.triangle.2.circlepath")
+            }.fixedSize().disabled(editor.guideWarning != nil)
             Menu {
                 if !cove.connected {
                     Button(L("Connect Cove")) { studio.present(.cove) }
@@ -130,7 +90,10 @@ struct GuideRoom: View {
                     }.disabled(editor.guideWarning != nil || (cove.vision.isEmpty && studio.languageModel.isEmpty))
                     Menu(L("Translate guide")) {
                         ForEach([InterfaceLanguage.english, .chinese, .japanese], id: \.rawValue) { language in
-                            Button(language.displayName) { studio.writeGuide(editor, translation: language) }
+                            Button(language.displayName) {
+                                studio.addLanguage(language.resolved, editor: editor, speak: false)
+                            }
+                            .disabled(editor.project.availableLanguages.contains(language.resolved))
                         }
                     }.disabled(editor.guideWarning != nil || studio.languageModel.isEmpty)
                     Button(L("Refresh models")) { studio.present(.cove) }
@@ -138,30 +101,14 @@ struct GuideRoom: View {
             } label: {
                 Label(L("Guide AI"), systemImage: "sparkles")
             }.fixedSize()
+            if interactive {
+                Button {
+                    previewing = true
+                } label: {
+                    Label(L("Play demo"), systemImage: "play.fill")
+                }.buttonStyle(CapsuleButton(fill: .highlight)).disabled(editor.guideWarning != nil)
+            }
         }
-    }
-
-    private func regenerate() {
-        if editor.project.guide?.steps.isEmpty == false {
-            replacing = true
-        } else {
-            studio.generateGuide(editor)
-        }
-    }
-
-    private func addStep() {
-        let current = active
-        let time = current.map { editor.edit.outputTime(at: $0.time) + 2 } ?? editor.time
-        let source = editor.edit.sourceTime(at: min(time, max(0, editor.duration - 0.08)))
-        guard var step = GuidePlanner.step(at: source, in: editor.edit) else { return }
-        if StepGuide.isSensitive(step.text, terms: editor.guideTerms) { step.text = "" }
-        if editor.project.guide == nil {
-            editor.project.guide = StepGuide(title: L("Untitled guide"), steps: [step])
-        } else {
-            editor.project.guide?.insert(step, after: current?.id)
-        }
-        selected = step.id
-        editor.seek(editor.edit.outputTime(at: source))
     }
 }
 
@@ -174,8 +121,10 @@ private func icon(_ image: String, _ label: String, _ action: @escaping () -> Vo
 private struct GuideDetail: View {
     @ObservedObject var editor: Editor
     let step: GuideStep
+    let interactive: Bool
     @State private var drag: Double?
     @State private var adjusting = false
+    @State private var placing: UUID?
     private var visible: [GuideStep] { editor.visibleGuide?.steps ?? [] }
     private var index: Int { visible.firstIndex(where: { $0.id == step.id }) ?? 0 }
     private var time: Double { drag ?? editor.edit.outputTime(at: step.time) }
@@ -186,9 +135,70 @@ private struct GuideDetail: View {
     }
 
     var body: some View {
-        GuidePicture(edit: editor.edit, step: preview, terms: editor.guideTerms) { point in
-            editor.project.guide?.update(step.id) { $0.point = point }
+        VStack(spacing: 12) {
+            GuidePicture(
+                edit: editor.edit, step: preview, terms: editor.guideTerms, number: index + 1,
+                branded: editor.project.guide?.useBrand == true, routes: interactive ? visible : [], onMark: mark)
+            timing
+            HStack(spacing: 10) {
+                Text(localizedFormat("Step %d", index + 1)).font(.headline)
+                if interactive {
+                    routing
+                }
+                marks
+                if step.needsReview == true {
+                    Button(L("Mark as reviewed")) { editor.project.guide?.update(step.id) { $0.needsReview = nil } }
+                        .foregroundStyle(.orange)
+                }
+                Spacer()
+                icon("arrow.up", "Move step up") { move(-1) }.disabled(index == 0)
+                icon("arrow.down", "Move step down") { move(1) }.disabled(index + 1 >= visible.count)
+                icon("trash", "Delete step") { editor.project.guide?.remove(step.id) }
+            }
+            if let placing, let target = visible.firstIndex(where: { $0.id == placing }) {
+                HStack {
+                    Label(
+                        localizedFormat("Click the screenshot to link to step %d.", target + 1),
+                        systemImage: "cursorarrow.click"
+                    )
+                    .foregroundStyle(Color.lavender)
+                    Spacer()
+                    Button(L("Cancel")) { self.placing = nil }
+                }
+            } else {
+                HStack {
+                    Text(
+                        L(
+                            interactive
+                                ? "Click to place a hotspot. Use Branch to add another path."
+                                : "Click the screenshot to place a marker.")
+                    )
+                    .font(.callout).foregroundStyle(Color.muted)
+                    Spacer()
+                    if editor.edit.style.watermark != nil || editor.edit.style.brand?.isEmpty == false {
+                        Toggle(
+                            L("Use video branding"),
+                            isOn: Binding(
+                                get: { editor.project.guide?.useBrand == true },
+                                set: { editor.project.guide?.useBrand = $0 }))
+                    }
+                }
+            }
+            TextField(
+                L("Describe this step"),
+                text: Binding(
+                    get: { editor.project.guide?.steps.first(where: { $0.id == step.id })?.text ?? "" },
+                    set: { value in editor.project.guide?.update(step.id) { $0.text = String(value.prefix(1200)) } }
+                ), axis: .vertical
+            )
+            .textFieldStyle(.plain).lineLimit(2...4).padding(13)
+            .background(Color.card, in: .rect(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.hairline))
         }
+        .onChange(of: interactive) { _, _ in placing = nil }
+    }
+
+    private var timing: some View {
         HStack(spacing: 12) {
             Label(L("Screenshot"), systemImage: "photo")
             Slider(
@@ -200,30 +210,86 @@ private struct GuideDetail: View {
                 }
             )
             .accessibilityLabel(L("Screenshot time"))
-            .onChange(of: drag) { _, value in
-                if value != nil && !adjusting { commitTime() }
-            }
+            .onChange(of: drag) { _, value in if value != nil && !adjusting { commitTime() } }
             Text(clockText(time) + String(format: ".%02d", Int(time * 100) % 100)).monospacedDigit()
+            Menu {
+                ForEach([1.0, 1.5, 2.0, 3.0], id: \.self) { level in
+                    Button(level == 1 ? L("Full frame") : String(format: "%.1f×", level)) {
+                        editor.project.guide?.update(step.id) { $0.cropZoom = level }
+                    }
+                }
+            } label: {
+                Label(
+                    (step.cropZoom ?? 1) == 1 ? L("Full frame") : String(format: "%.1f×", step.cropZoom ?? 1),
+                    systemImage: "crop")
+            }.fixedSize().disabled(step.point == nil && (step.branches ?? []).isEmpty)
+        }
+    }
+
+    private var marks: some View {
+        Menu {
+            Button(L("Arrow")) { editor.project.guide?.update(step.id) { $0.marker = .arrow } }
+            Button(L("Step number")) { editor.project.guide?.update(step.id) { $0.marker = .number } }
+            Button(L("Callout")) { editor.project.guide?.update(step.id) { $0.marker = .callout } }
+            Divider()
             Button(L("Remove marker")) {
-                editor.project.guide?.update(step.id) { $0.point = nil }
-            }.disabled(step.point == nil)
+                editor.project.guide?.update(step.id) {
+                    $0.point = nil
+                    $0.destination = nil
+                    if ($0.branches ?? []).isEmpty { $0.cropZoom = nil }
+                }
+            }
+        } label: {
+            Label(L("Marker"), systemImage: "arrow.up.right.circle")
+        }.fixedSize().disabled(step.point == nil)
+    }
+
+    @ViewBuilder
+    private var routing: some View {
+        let options = Array(visible.enumerated()).filter { $0.element.id != step.id }
+        let selected = visible.firstIndex(where: { $0.id == step.destination })
+        Menu {
+            Button(L("Next step")) { editor.project.guide?.update(step.id) { $0.destination = nil } }
+            ForEach(options, id: \.element.id) { index, target in
+                Button(localizedFormat("Step %d", index + 1)) {
+                    editor.project.guide?.update(step.id) { $0.destination = target.id }
+                }
+            }
+        } label: {
+            Label(selected.map { localizedFormat("Step %d", $0 + 1) } ?? L("Next step"), systemImage: "link")
+        }.fixedSize().disabled(step.point == nil || options.isEmpty)
+        Menu {
+            ForEach(options, id: \.element.id) { index, target in
+                Button(localizedFormat("Link to step %d", index + 1)) { placing = target.id }
+                    .disabled((step.branches ?? []).count >= GuideStep.maximumBranches)
+            }
+            if let links = step.branches, !links.isEmpty {
+                Divider()
+                ForEach(links) { link in
+                    if let i = visible.firstIndex(where: { $0.id == link.destination }) {
+                        Button(localizedFormat("Remove link to step %d", i + 1), role: .destructive) {
+                            editor.project.guide?.update(step.id) { $0.branches?.removeAll { $0.id == link.id } }
+                        }
+                    }
+                }
+            }
+        } label: {
+            Label(L("Branch"), systemImage: "arrow.triangle.branch")
+        }.fixedSize().disabled(options.isEmpty)
+    }
+
+    private func mark(_ point: CGPoint) {
+        if let placing, visible.contains(where: { $0.id == placing }) {
+            editor.project.guide?.update(step.id) { step in
+                var links = step.branches ?? []
+                guard links.count < GuideStep.maximumBranches else { return }
+                links.append(GuideHotspot(point: point, destination: placing))
+                step.branches = links
+            }
+            self.placing = nil
+        } else {
+            editor.project.guide?.update(step.id) { $0.point = point }
         }
-        HStack(spacing: 10) {
-            Text(localizedFormat("Step %d", index + 1)).font(.headline)
-            Text(L("Click the screenshot to place a marker.")).font(.callout).foregroundStyle(Color.muted)
-            Spacer()
-            icon("arrow.up", "Move step up") { move(-1) }.disabled(index == 0)
-            icon("arrow.down", "Move step down") { move(1) }.disabled(index + 1 >= visible.count)
-            icon("trash", "Delete step") { editor.project.guide?.steps.removeAll { $0.id == step.id } }
-        }
-        TextField(
-            L("Describe this step"),
-            text: Binding(
-                get: { editor.project.guide?.steps.first(where: { $0.id == step.id })?.text ?? "" },
-                set: { value in editor.project.guide?.update(step.id) { $0.text = String(value.prefix(1200)) } }
-            ), axis: .vertical
-        )
-        .textFieldStyle(.plain).lineLimit(3...5).padding(13).background(Color.card, in: .rect(cornerRadius: 10))
     }
 
     private func commitTime() {
@@ -241,64 +307,5 @@ private struct GuideDetail: View {
         let target = index + direction
         guard rows.indices.contains(target) else { return }
         editor.project.guide?.swap(step.id, with: rows[target].id)
-    }
-}
-
-private struct GuidePicture: View {
-    let edit: Edit
-    let step: GuideStep
-    let terms: [String]
-    var onMark: (CGPoint) -> Void
-    @State private var image: NSImage?
-    @State private var failed = false
-
-    private struct Request: Equatable {
-        var time: Double
-        var point: CGPoint?
-        var terms: [String]
-        var masks: [PrivacyMask]?
-        var cuts: [TimeSpan]
-        var drawings: [CaptureDrawing]?
-    }
-
-    var body: some View {
-        ZStack {
-            Color.black.opacity(0.23)
-            if let image {
-                Image(nsImage: image).resizable().scaledToFit()
-                    .accessibilityLabel(L("Screenshot"))
-                    .overlay {
-                        GeometryReader { proxy in
-                            Color.clear.contentShape(Rectangle()).onTapGesture { point in
-                                guard proxy.size.width > 0, proxy.size.height > 0 else { return }
-                                onMark(CGPoint(x: point.x / proxy.size.width, y: point.y / proxy.size.height))
-                            }
-                        }
-                    }
-            } else if failed {
-                Text(L("Could not load this frame. Move the playhead and try again."))
-            } else {
-                ProgressView()
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .clipShape(.rect(cornerRadius: 12))
-        .task(
-            id: Request(
-                time: step.time, point: step.point, terms: terms, masks: edit.masks,
-                cuts: edit.cuts, drawings: edit.capture?.drawings)
-        ) {
-            image = nil
-            failed = false
-            do {
-                try await Task.sleep(for: .milliseconds(110))
-                let png = try await GuideFrames(edit: edit, terms: terms).png(for: step)
-                try Task.checkCancellation()
-                guard let result = NSImage(data: png) else { throw CreativeIssue.invalid }
-                image = result
-            } catch {
-                if !Task.isCancelled { failed = true }
-            }
-        }
     }
 }

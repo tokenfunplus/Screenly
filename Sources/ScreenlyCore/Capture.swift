@@ -66,6 +66,7 @@ public final class ScreenRecorder {
     public var onInterruption: ((String) -> Void)?
     private var recording: CaptureSession?
     private var preparing = false
+    private(set) var lastInteractions: [CursorInteraction] = []
 
     public init() {}
 
@@ -167,6 +168,21 @@ public final class ScreenRecorder {
     /// A single reduced still, requested only after choosing a capture target.
     public func preview(of source: CaptureSource, cleanDesktop: Bool = false) async throws -> CGImage {
         let filter = try await filter(for: source, cleanDesktop: cleanDesktop)
+        return try await previewFrame(source, filter: filter)
+    }
+
+    /// Reuse the approved filter while the recorder is visible. No audio stream is opened.
+    public func previewLoop(of source: CaptureSource, cleanDesktop: Bool, display: (CGImage) -> Void) async throws {
+        let filter = try await filter(for: source, cleanDesktop: cleanDesktop)
+        while !Task.isCancelled, recording == nil, !preparing {
+            let frame = try await previewFrame(source, filter: filter)
+            try Task.checkCancellation()
+            display(frame)
+            try await Task.sleep(for: .milliseconds(520))
+        }
+    }
+
+    private func previewFrame(_ source: CaptureSource, filter: SCContentFilter) async throws -> CGImage {
         try Task.checkCancellation()
         let config = SCStreamConfiguration()
         let ratio = min(1, 1200 / max(source.pixelSize.width, source.pixelSize.height))
@@ -200,11 +216,12 @@ public final class ScreenRecorder {
         config.minimumFrameInterval = CMTime(value: 1, timescale: options.fps == 60 ? 60 : 30)
         config.queueDepth = 4
         config.streamName = "Screenly"
-        config.showsCursor = true
+        config.showsCursor = !(pointerEffects && options.independentCursor)
         config.ignoreShadowsSingleWindow = true
         config.scalesToFit = true
         config.preservesAspectRatio = true
         config.captureMicrophone = microphone
+        if microphone { config.microphoneCaptureDeviceID = options.microphoneID }
         config.capturesAudio = systemAudio
         config.excludesCurrentProcessAudio = true
         if let region = source.region { config.sourceRect = region }
@@ -228,6 +245,7 @@ public final class ScreenRecorder {
         guard let recording, !recording.stopping else { throw CaptureIssue.idle }
         defer { self.recording = nil }
         let clicks = try await recording.stop()
+        lastInteractions = recording.interactions
         return (clicks, recording.motion)
     }
 }
@@ -241,6 +259,7 @@ final class CaptureSession: NSObject, SCStreamDelegate, SCRecordingOutputDelegat
     private var clicks: [PointerSample] = []
     private(set) var motion: [PointerSample] = []
     private var lastSample = -1.0
+    private(set) var interactions: [CursorInteraction] = []
     private(set) var started: TimeInterval?
     private(set) var interrupted: Error?
     private var streamEnded = false
@@ -274,15 +293,33 @@ final class CaptureSession: NSObject, SCStreamDelegate, SCRecordingOutputDelegat
             guard pointerEffects else { return }
             let events: NSEvent.EventTypeMask = [
                 .leftMouseDown, .rightMouseDown, .mouseMoved,
-                .leftMouseDragged, .rightMouseDragged,
+                .leftMouseDragged, .rightMouseDragged, .scrollWheel,
             ]
+            if !config.showsCursor {
+                let location = NSEvent.mouseLocation
+                let point = CGPoint(x: location.x, y: CGDisplayBounds(CGMainDisplayID()).height - location.y)
+                if let xy = source.position(of: point) { motion.append(.init(time: 0, x: xy.x, y: xy.y)) }
+            }
             monitor = NSEvent.addGlobalMonitorForEvents(matching: events) { [weak self] event in
                 guard let self, !self.stopping, event.timestamp >= started else { return }
                 let click = event.type == .leftMouseDown || event.type == .rightMouseDown
                 let time = event.timestamp - started
                 guard click || time - self.lastSample >= 1.0 / 30 else { return }
                 self.lastSample = time
-                guard let point = event.cgEvent?.location, let xy = source.position(of: point) else { return }
+                guard let point = event.cgEvent?.location, let xy = source.position(of: point) else {
+                    // Mark an exit without retaining coordinates outside the selected area.
+                    if let last = self.motion.last, last.x >= 0 {
+                        self.motion.append(.init(time: time, x: -1, y: -1))
+                    }
+                    return
+                }
+                let drag = event.type == .leftMouseDragged || event.type == .rightMouseDragged
+                if drag || event.type == .scrollWheel {
+                    let kind: CursorInteraction.Kind = drag ? .drag : .scroll
+                    if self.interactions.last?.kind != kind || time - (self.interactions.last?.time ?? -1) >= 0.22 {
+                        self.interactions.append(.init(time: time, kind: kind, x: xy.x, y: xy.y))
+                    }
+                }
                 let sample = PointerSample(time: time, x: xy.x, y: xy.y)
                 if click { self.clicks.append(sample) }
                 self.motion.append(sample)

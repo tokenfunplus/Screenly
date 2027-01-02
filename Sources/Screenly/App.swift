@@ -10,10 +10,10 @@ struct ScreenlyApp: App {
         Window("Screenly", id: "studio") {
             Workspace(studio: delegate.studio)
                 .frame(minWidth: 1050, minHeight: 720)
-                .preferredColorScheme(.dark)
+
         }
         .windowStyle(.hiddenTitleBar)
-        .defaultSize(width: 1216, height: 784)
+        .defaultSize(width: 1330, height: 844)
         .commands {
             CommandGroup(replacing: .newItem) {
                 FileCommands(studio: delegate.studio)
@@ -27,6 +27,10 @@ struct FileCommands: View {
     private var strings: InterfaceLanguage { InterfaceLanguage(rawValue: language) ?? .system }
     @ObservedObject var studio: Studio
     var body: some View {
+        Button(strings.string("Home")) { studio.library() }
+            .keyboardShortcut("1").disabled(!studio.canNavigate)
+        Button(strings.string("Commands")) { studio.present(.commands) }
+            .keyboardShortcut("k").disabled(!studio.canNavigate)
         Button(strings.string("New Recording")) { studio.home() }
             .keyboardShortcut("n").disabled(!studio.canNavigate)
         Button(strings.string("Open Movie…")) { studio.chooseVideo() }
@@ -55,7 +59,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         // Recording intentionally hides the studio while the menu bar timer is visible.
-        studio.phase == .idle && !studio.running
+        studio.phase == .idle && !studio.running && studio.backgroundJob == nil
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
@@ -67,6 +71,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard studio.phase == .idle else { return .terminateCancel }
         if studio.running {
             studio.cancel()
+            studio.reveal()
+            return .terminateCancel
+        }
+        if studio.backgroundJob != nil {
+            studio.queueWorker?.cancel()
             studio.reveal()
             return .terminateCancel
         }

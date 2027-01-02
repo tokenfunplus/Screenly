@@ -33,6 +33,7 @@ struct CreativePanel: View {
         case 2: privacy
         default:
             montage
+            WaitTools(studio: studio, editor: editor)
             Divider()
             CameraTools(studio: studio, editor: editor, cove: cove)
             Divider()

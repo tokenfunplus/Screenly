@@ -50,8 +50,12 @@ public struct PrivacyReview: Sendable {
                 && FrameReview.sensitive(cue.text, terms: terms)
             { add(.shortcut, cue.start) }
         }
-        if let brand = edit.style.brand, FrameReview.sensitive(brand, terms: terms) {
-            add(.branding, edit.kept.first?.start ?? 0)
+        for brand in [edit.style.brand, edit.style.openingTitle, edit.style.closingTitle].compactMap({ $0 })
+        where FrameReview.sensitive(brand, terms: terms) {
+            add(
+                .branding,
+                brand == edit.style.closingTitle
+                    ? edit.sourceTime(at: max(0, edit.outputDuration - 1)) : (edit.kept.first?.start ?? 0))
         }
         for cue in audio where FrameReview.sensitive(cue.text, terms: terms) {
             add(.speech, edit.sourceTime(at: cue.start))

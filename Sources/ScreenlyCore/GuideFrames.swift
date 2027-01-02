@@ -1,5 +1,7 @@
 import AVFoundation
 import CoreImage
+import CoreText
+import ImageIO
 
 /// Full source pictures for a single edit snapshot. Export, preview and label lookup all
 /// go through the same privacy pass, even when the video has never been scanned.
@@ -23,11 +25,32 @@ public actor GuideFrames {
         self.terms = terms
     }
 
-    public func png(for step: GuideStep, annotated: Bool = true) async throws -> Data {
+    public func png(
+        for step: GuideStep, annotated: Bool = true, stepNumber: Int = 1, branded: Bool = false
+    ) async throws -> Data {
+        guard step.isValid(duration: edit.duration) else { throw RenderError.noVideo }
         var picture = try await protectedFrame(at: step.time)
-        if annotated, let click = step.point {
-            picture = try Self.mark(picture, point: click)
+        let viewport = step.viewport
+        if viewport.width < 1 {
+            let frame = picture.extent
+            let rect = CGRect(
+                x: frame.minX + frame.width * viewport.minX, y: frame.maxY - frame.height * viewport.maxY,
+                width: frame.width * viewport.width, height: frame.height * viewport.height
+            ).integral.intersection(frame)
+            picture = picture.cropped(to: rect).transformed(by: .init(translationX: -rect.minX, y: -rect.minY))
         }
+        if annotated, let click = step.point {
+            let safe = StepGuide.isSensitive(step.text, terms: terms) ? "" : step.text
+            let caption = safe.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            let label: String?
+            switch step.marker ?? .arrow {
+            case .arrow: label = nil
+            case .number: label = String(stepNumber)
+            case .callout: label = caption.isEmpty ? String(stepNumber) : String(caption.prefix(42))
+            }
+            picture = try Self.mark(picture, point: step.displayPoint(click), label: label)
+        }
+        if branded { picture = try Self.brand(picture, style: edit.style, terms: terms) }
         let longest = max(picture.extent.width, picture.extent.height)
         if longest > CGFloat(edge) {
             picture = picture.applyingFilter(
@@ -120,7 +143,76 @@ public actor GuideFrames {
         return CGPoint(x: rect.minX + rect.width * point.x, y: rect.maxY - rect.height * point.y)
     }
 
-    private static func mark(_ image: CIImage, point: CGPoint) throws -> CIImage {
+    /// Add a short, high-contrast label without rendering outside the cropped image.
+    private static func tag(
+        _ text: String, size: CGSize, anchor: CGPoint, em: CGFloat, in cg: CGContext
+    ) {
+        let font = CTFontCreateWithName("HelveticaNeue-Bold" as CFString, em, nil)
+        let copy = NSAttributedString(
+            string: text,
+            attributes: [
+                .init(kCTFontAttributeName as String): font,
+                .init(kCTForegroundColorAttributeName as String): CGColor(gray: 1, alpha: 1),
+            ])
+        let line = CTLineCreateWithAttributedString(copy)
+        let width = min(size.width * 0.77, CTLineGetTypographicBounds(line, nil, nil, nil))
+        let bubble = CGSize(width: width + em, height: em * 1.7)
+        let rect = CGRect(
+            x: min(size.width - bubble.width, max(0, anchor.x - bubble.width / 2)),
+            y: min(size.height - bubble.height, max(0, anchor.y - bubble.height / 2)),
+            width: bubble.width, height: bubble.height)
+        cg.saveGState()
+        defer { cg.restoreGState() }
+        cg.setFillColor(CGColor(srgbRed: 0.21, green: 0.16, blue: 0.55, alpha: 0.97))
+        cg.addPath(CGPath(roundedRect: rect, cornerWidth: em * 0.5, cornerHeight: em * 0.5, transform: nil))
+        cg.fillPath()
+        cg.textMatrix = .identity
+        cg.textPosition = CGPoint(x: rect.minX + em * 0.5, y: rect.midY - em * 0.35)
+        let dots = CTLineCreateWithAttributedString(
+            NSAttributedString(string: "…", attributes: copy.attributes(at: 0, effectiveRange: nil)))
+        CTLineDraw(CTLineCreateTruncatedLine(line, width, .end, dots) ?? line, cg)
+    }
+
+    private static func brand(_ image: CIImage, style: VideoStyle, terms: [String]) throws -> CIImage {
+        let size = image.extent.size
+        let em = min(size.width, size.height) * 0.03
+        var logo: CGImage?
+        if let url = style.watermark {
+            guard url.isFileURL, let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+                let thumbnail = CGImageSourceCreateThumbnailAtIndex(
+                    source, 0,
+                    [
+                        kCGImageSourceCreateThumbnailFromImageAlways: true,
+                        kCGImageSourceCreateThumbnailWithTransform: true,
+                        kCGImageSourceThumbnailMaxPixelSize: 512,
+                    ] as CFDictionary)
+            else { throw CocoaError(.fileReadCorruptFile) }
+            logo = thumbnail
+        }
+        let text = style.brand?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !StepGuide.isSensitive(text, terms: terms) else { throw CreativeIssue.invalid }
+        guard
+            let stamp = RenderScene.bitmap(
+                size,
+                draw: { cg in
+                    if !text.isEmpty {
+                        tag(text, size: size, anchor: CGPoint(x: 0, y: size.height - em * 1.4), em: em, in: cg)
+                    }
+                    if let logo {
+                        let scale = em * 3 / CGFloat(max(logo.width, logo.height))
+                        let width = CGFloat(logo.width) * scale
+                        let height = CGFloat(logo.height) * scale
+                        cg.draw(
+                            logo,
+                            in: CGRect(
+                                x: size.width - width - em, y: size.height - height - em, width: width, height: height))
+                    }
+                })
+        else { throw RenderError.noVideo }
+        return stamp.composited(over: image)
+    }
+
+    private static func mark(_ image: CIImage, point: CGPoint, label: String?) throws -> CIImage {
         let center = try position(point, in: image.extent)
         let radius = max(7, min(image.extent.width, image.extent.height) * 0.023)
         let ring = CGRect(origin: center, size: .zero).insetBy(dx: -radius, dy: -radius)
@@ -149,6 +241,9 @@ public actor GuideFrames {
                     }
                     draw(width: 0.32, color: CGColor(gray: 1, alpha: 1))
                     draw(width: 0.17, color: CGColor(srgbRed: 0.93, green: 0.12, blue: 0.28, alpha: 1))
+                    if let label {
+                        tag(label, size: image.extent.size, anchor: offset(3.6, 3.6), em: radius * 1.4, in: cg)
+                    }
                 })
         else { throw RenderError.noVideo }
         return marker.composited(over: image)

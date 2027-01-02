@@ -15,7 +15,7 @@ In **Studio AI → Edit**, choose **Plan camera moves**. Screenly finds clicks, 
 
 Inspect the new keyframes in the timeline. Dragging one turns it into a manual keyframe. Replanning or choosing **Remove generated moves** leaves manual points in place.
 
-With **Cursor effects** enabled during [recording](Recording.md), **Auto zoom** can follow recorded clicks and focus events. **Natural** blends nearby actions. **Cinematic** uses longer transitions. **Tutorial** also looks for deliberate pointer stops and holds each focus longer. Use **Camera movement** to adjust easing, transition speed and pointer highlights. The halo is an overlay. A cursor recorded in the movie remains visible when the halo is off.
+With **Cursor effects** enabled during [recording](Recording.md), **Auto zoom** can follow recorded clicks and focus events. **Natural** blends nearby actions. **Cinematic** uses longer transitions. **Tutorial** also looks for deliberate pointer stops and holds each focus longer. Use **Camera movement** to adjust easing, transition speed and pointer highlights. The halo is an overlay. With **Cursor layer** enabled at capture time, choose an arrow, dot or hidden cursor, set its color and size, and adjust smoothing, click feedback, idle hiding and magnification. The magnifier enlarges the masked frame. A system cursor recorded directly in the movie remains visible even when the halo is off.
 
 Manual keyframes work on imported movies too.
 
@@ -56,4 +56,15 @@ Press Command-E and select a format.
 
 Use **Save As…** for one file. For multiple versions, choose **Add to queue…** and a distinct destination for each version. Each entry remembers the current edit and export settings. Close the panel to change the edit, then reopen it to add another version. Keep all input files available until the queue finishes.
 
-**Run queue** processes entries one at a time. Successful jobs leave the queue. After a failure or cancellation, pending entries remain available for another attempt. Choose a fresh destination if an existing file changed while waiting. The queue lasts until Screenly quits.
+### Run the export queue
+
+1. Choose **Run queue**. Screenly processes the current entries one at a time in the background. You can close the panel and keep editing. Entries added during a run wait for the next run.
+2. Open **Export queue** from the toolbar to see the active file, progress and estimated time left. The estimate appears after rendering starts and can change with scene complexity.
+3. Choose **Stop queue** to cancel the active render and retain the pending jobs. Screenly removes successful jobs. After a stop or an error, the unfinished file starts over on the next run.
+4. If the destination changed while waiting, use the folder button to choose a new destination and retry. If input media changed, check the project, remove the failed entry and queue a fresh version.
+
+The pending queue persists locally in `~/Library/Application Support/Screenly/Queue/Exports.json`. It includes file paths, captions and editing decisions. It does not duplicate the media. When Screenly reopens, check the pending versions and choose **Run queue** to continue. **Changes to privacy masks or captions do not update queued versions.** Remove outdated versions and add them again.
+
+### Share an export
+
+Check the exported file for private content. Drag its name from the completion banner into another app, copy the file to the clipboard, choose **Share…** to open the macOS sharing picker, or select **Show in Finder**. For a multi-file export the banner shows the latest completed item. Project archives contain unedited source media, so the banner only offers **Show in Finder** and **Close** for those archives.

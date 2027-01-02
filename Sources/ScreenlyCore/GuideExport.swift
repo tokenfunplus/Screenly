@@ -4,10 +4,18 @@ import ImageIO
 
 public enum GuideExport {
     public enum Format: Sendable {
-        case markdown, pdf
+        case markdown, pdf, interactive
+
+        public var fileSuffix: String {
+            switch self {
+            case .markdown: ""
+            case .pdf: ".pdf"
+            case .interactive: ".svg"
+            }
+        }
     }
 
-    /// Publish one new folder or PDF. Re-render every step so edits to masks apply even to saved guides.
+    /// Publish one new folder, PDF or standalone SVG. Re-render every step so edits to masks apply even to saved guides.
     public static func write(
         _ guide: StepGuide, edit: Edit, format: Format, to url: URL, terms: [String] = [],
         progress: @escaping @Sendable (Double) -> Void
@@ -31,7 +39,14 @@ public enum GuideExport {
         let document = stage.appendingPathComponent("guide.pdf")
         var pdf: CGContext?
         var markdown = "# \(literal(title))\n"
+        let interactive = stage.appendingPathComponent("demo.svg")
         switch format {
+        case .interactive:
+            try await GuideDemo.render(guide, edit: edit, terms: terms, file: interactive, progress: progress)
+            try Task.checkCancellation()
+            try files.moveItem(at: interactive, to: url)
+            progress(1)
+            return
         case .markdown:
             try files.createDirectory(at: stage.appendingPathComponent("images"), withIntermediateDirectories: false)
         case .pdf:
@@ -48,7 +63,7 @@ public enum GuideExport {
         var pages = 0
         for (i, step) in guide.steps.enumerated() {
             try Task.checkCancellation()
-            let png = try await frames.png(for: step)
+            let png = try await frames.png(for: step, stepNumber: i + 1, branded: guide.useBrand == true)
             let label = String(format: heading, i + 1)
             let time = try timestamp(edit.outputTime(at: step.time))
             try autoreleasepool {

@@ -97,7 +97,7 @@ private struct ReviewSheet: View {
                     }.buttonStyle(CapsuleButton(fill: .highlight))
                 }
             }
-        }.padding(22).frame(width: 490).preferredColorScheme(.dark)
+        }.padding(22).frame(width: 490)
             .task(id: busy) {
                 guard busy else { return }
                 report = nil
