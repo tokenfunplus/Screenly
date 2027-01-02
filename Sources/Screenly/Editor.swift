@@ -285,6 +285,19 @@ final class Editor: ObservableObject {
             })
         {
             group = "caption-\(row)"
+        } else if let before = previous.guide, let after = project.guide,
+            before.steps.map(\.id) == after.steps.map(\.id), before != after
+        {
+            let changed = before.steps.indices.filter { before.steps[$0] != after.steps[$0] }
+            if changed.isEmpty {
+                group = "guide-title"
+            } else if changed.count == 1, let i = changed.first,
+                before.steps[i].text != after.steps[i].text, before.title == after.title
+            {
+                group = "guide-step-\(i)"
+            } else {
+                group = nil
+            }
         } else {
             group = nil
         }

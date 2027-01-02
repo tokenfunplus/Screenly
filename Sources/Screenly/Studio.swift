@@ -5,7 +5,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 enum Panel: String, Identifiable {
-    case source, cove, export
+    case source, cove, export, guideExport
     var id: String { rawValue }
 }
 
@@ -17,6 +17,7 @@ final class Studio: NSObject, ObservableObject {
     let cove = CoveSession()
     weak var window: NSWindow?
     @Published var editor: Editor?
+    @Published var tutorial: TutorialMode = .video
     @Published var phase = Phase.idle
     @Published var mode = CaptureKind.display
     @Published var sources: [CaptureSource] = []
@@ -87,7 +88,8 @@ final class Studio: NSObject, ObservableObject {
     func present(_ sheet: Panel) {
         guard canNavigate else { return }
         editor?.pause()
-        panel = sheet
+        if sheet == .export && tutorial == .choice { return }
+        panel = sheet == .export && tutorial == .illustrated ? .guideExport : sheet
     }
 
     func runJob(_ title: String, action: @escaping @MainActor () async throws -> Void) {
@@ -112,6 +114,7 @@ final class Studio: NSObject, ObservableObject {
         guard canNavigate else { return }
         editor?.close()
         editor = nil
+        tutorial = .video
         exported = nil
         sources = []
         selection = nil
@@ -374,7 +377,7 @@ final class Studio: NSObject, ObservableObject {
                 clearRecording()
                 open(
                     result.movie, clicks: result.clicks, motion: result.motion, capture: result.metadata,
-                    retakes: result.retakes)
+                    retakes: result.retakes, newRecording: true)
                 if let reason { issue = L(reason) }
             } catch {
                 clearRecording()
@@ -396,7 +399,7 @@ final class Studio: NSObject, ObservableObject {
 
     func open(
         _ url: URL, clicks: [PointerSample] = [], motion: [PointerSample] = [], capture: CaptureMetadata? = nil,
-        retakes: [TimeSpan] = []
+        retakes: [TimeSpan] = [], newRecording: Bool = false
     ) {
         guard canNavigate, url.isFileURL else { return }
         editor?.pause()
@@ -422,6 +425,7 @@ final class Studio: NSObject, ObservableObject {
             self.editor?.close()
             let editor = Editor(project: project, file: file)
             editor.report = { [weak self] message in self?.issue = message }
+            self.tutorial = newRecording ? .choice : .video
             self.editor = editor
             self.selection = nil
             self.sources = []

@@ -61,21 +61,6 @@ struct EditingRoom: View {
                 }.buttonStyle(.plain).foregroundStyle(Color.muted).padding(16)
             }.frame(width: 338).background(Color.white.opacity(0.018))
         }
-        .overlay(alignment: .bottom) {
-            if let url = studio.exported {
-                HStack(spacing: 15) {
-                    Image(systemName: "checkmark.circle.fill").foregroundStyle(.mint)
-                    Text(L("Export complete"))
-                    Button(L("Show in Finder")) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
-                    Button {
-                        studio.exported = nil
-                    } label: {
-                        Image(systemName: "xmark").accessibilityLabel(L("Close"))
-                    }.buttonStyle(.plain)
-                }.padding(12).background(.thickMaterial, in: .rect(cornerRadius: 12))
-                    .shadow(radius: 10).padding(14)
-            }
-        }
     }
 
     private var playbackBar: some View {

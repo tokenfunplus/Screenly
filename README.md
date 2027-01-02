@@ -1,8 +1,8 @@
 # Screenly
 
-**Record a walkthrough on your Mac, edit what you said, and export it for three platforms.**
+**Turn one Mac screen recording into a video tutorial and a step-by-step guide.**
 
-[Download for Apple silicon](https://github.com/tokenfunplus/Screenly/releases/latest) · [Interactive tour](https://tokenfunplus.github.io/Screenly/#tour) · [User guide](Documentation/Guide.md) · [Release notes](CHANGELOG.md) · [Contribute](CONTRIBUTING.md)
+[Download for Apple silicon](https://github.com/tokenfunplus/Screenly/releases/latest) · [Illustrated guides](https://tokenfunplus.github.io/Screenly/#guides) · [Interactive tour](https://tokenfunplus.github.io/Screenly/#tour) · [User guide](Documentation/Guide.md) · [Release notes](CHANGELOG.md) · [Contribute](CONTRIBUTING.md)
 
 [![macOS tests](https://github.com/tokenfunplus/Screenly/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tokenfunplus/Screenly/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/tokenfunplus/Screenly?color=7054db)](https://github.com/tokenfunplus/Screenly/releases/latest)
@@ -14,7 +14,26 @@ Screenly is a native SwiftUI and AppKit recorder for tutorials, product demos an
 
 *Try [the interactive speech edit](https://tokenfunplus.github.io/Screenly/#try). Restore a line and watch the duration change.*
 
-## New in 0.4.0
+## New in 0.5.0
+
+When you stop recording, choose **Video tutorial** or **Illustrated guide**. Switch from the toolbar to make both from the same project. Open an existing movie to start in the video editor.
+
+| Output | What you can edit | What you can share |
+| --- | --- | --- |
+| [Video tutorial](Documentation/Rendering.md) | Trim pauses, review speech cuts, add captions and direct the camera. | MP4, a short GIF or SRT subtitles |
+| [Illustrated guide](Documentation/Guide.md#illustrated-guides) | Pick a frame for each step, mark the control, rewrite instructions and reorder steps. | A PDF or a Markdown folder with a README and PNG images |
+
+![Screenly guide editor with three steps and a marker on the Choose window button](docs/assets/guide.png)
+
+### Make your first illustrated guide
+
+1. **Record the actions.** Leave Cursor effects on for clicks or place markers as you go. Screenly suggests up to 40 steps from actions, markers, timeline splits and Command shortcuts. For movies without those signals, it uses visible captions or samples the edited footage.
+2. **Review the draft.** Try moving the screenshot slider back just before a menu closes. Click the picture to point at the command. The local text scan can identify button labels. With Cove you can also write instructions from screenshots or translate a draft into English, Simplified Chinese or Japanese.
+3. **Check each picture and press Command-E.** Guide images use the full recorded frame, including areas outside the video crop. Screenly reapplies masks and scans for sensitive text. Check for misses and use solid masks for secrets. Export each language before translating again.
+
+Keep a backup before editing in an earlier version of Screenly. Saving there can discard guide edits.
+
+## Video editing and delivery
 
 | Task | Where to find it |
 | --- | --- |
@@ -37,12 +56,12 @@ The downloadable app requires **macOS 15 or later on Apple silicon**. The Englis
 2. Open the DMG, drag **Screenly** into **Applications** and launch it.
 3. Select a source and allow **Screen & System Audio Recording** in System Settings. Reopen Screenly if prompted. Only enable the microphone or camera when you need them.
 
-Use **Command-O** to open an existing movie without granting screen recording permission. Make a copy of projects you need to reopen with an older release. Earlier versions can discard unfamiliar edits or display a tracked mask as a static one.
+Use **Command-O** to open an existing movie without granting screen recording permission. Earlier versions may display a tracked mask as a static one.
 
 ## Make your first video
 
 1. **[Record](Documentation/Recording.md)** a display, window or area. Capture microphone and system audio separately. Add markers or draw on screen. Press **Shift-Command-Period** to stop when Screenly is active.
-2. **[Edit](Documentation/Studio.md)** the timeline. Trim the ends, split at the playhead or remove long pauses. With Cove, generate captions and review suggested speech cuts. AI Cut works on complete lines. Use **Transcript** for word edits. Plain transcription uses estimated word times.
+2. Choose **Video tutorial** and [edit the timeline](Documentation/Studio.md). Trim the ends, split at the playhead or remove long pauses. With Cove, generate captions and review suggested speech cuts. AI Cut works on complete lines. Use **Transcript** for word edits. Plain transcription uses estimated word times.
 3. **[Review](Documentation/Studio.md#check-and-deliver)** the picture, subtitles and mix. Check scrolling, transitions and camera footage manually. Detection can miss details and blur can leave text readable. Use solid coverage for secrets.
 4. **[Export](Documentation/Rendering.md)** with **Command-E**. Choose H.264 or HEVC video, a short silent GIF or timed SRT subtitles. You can queue versions or create a platform batch.
 
@@ -51,7 +70,7 @@ Use **Command-O** to open an existing movie without granting screen recording pe
 Screenly and [Cove](https://www.hicove.io/) are separate Mac apps from TokenFunPlus. Screenly includes the [Cove SDK](https://github.com/tokenfunplus/cove-sdk#desktop-apps). Cove manages the models and runs them locally. Recording, manual edits, motion analysis, visual privacy scanning and export work without Cove.
 
 1. [Install Cove](https://www.hicove.io/#download) and open **On this Mac**. Start with a transcription model for captions and a chat model for editing.
-2. In **Settings → General → Desktop apps**, create a connection with **Audio transcription** enabled. Select additional permissions for local speech synthesis, image understanding or word timing when your build supports them.
+2. In **Settings → General → Desktop apps**, create a connection with **Audio transcription** enabled. Check that this menu offers the permissions you need. Speech synthesis, image understanding and word timing require a compatible Cove build. A chat model alone can rewrite or translate guide text.
 3. Enter the one-time code in **Connect Cove** and choose the installed models. Word timing also requires macOS 26 and an installed speech language.
 
 See the [permission and model guide](Documentation/Studio.md#set-up-local-models) for individual tools and inputs.

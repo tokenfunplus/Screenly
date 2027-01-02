@@ -10,16 +10,16 @@ image: /assets/editor.png
 Open source for macOS
 {: .eyebrow }
 
-# Record your screen. *Edit the transcript.*
+# Record once. *Show every step.*
 {: .headline }
 
-Turn a Mac recording into a tutorial and a vertical highlight. Compare speech cuts, plan camera moves and check for private details before you export.
+Turn a Mac screen recording into a captioned video and an illustrated guide. Edit the transcript, mark up screenshots and export both from one project.
 {: .intro }
 
 [Download for Mac](https://github.com/tokenfunplus/Screenly/releases/latest) [View source](https://github.com/tokenfunplus/Screenly)
 {: .actions }
 
-Screenly 0.4.0 · Apple silicon · macOS 15 or later · MIT license
+Screenly 0.5.0 · Apple silicon · macOS 15 or later · MIT license
 {: .requirements }
 
 ![Screenly editing a design workshop with three suggested cuts highlighted on the timeline](assets/editor.png)
@@ -27,6 +27,29 @@ Screenly 0.4.0 · Apple silicon · macOS 15 or later · MIT license
 
 **Screenly records and edits video. Cove runs the optional AI models on your Mac.** [See how they work together →](#cove)
 {: .connection }
+
+New in 0.5.0
+{: .edition }
+
+## From clicks to a step-by-step guide
+{: #guides }
+
+Choose Video tutorial or Illustrated guide when you stop recording. Switch views from the toolbar whenever you want. Your original stays intact.
+{: .guide-intro }
+
+[Edit steps](assets/guide.png) [After recording](assets/choose.png)
+{: .guide-tabs }
+
+[![Illustrated guide editor with instructions for three steps and a marker on the Choose window button](assets/guide.png){: loading="lazy" }](assets/guide.png)
+{: .guide-art }
+
+- **Find the steps** Keep Cursor effects on to capture clicks. Add markers as you go. Screenly suggests up to 40 steps, using captions or sampled frames when there are no actions.
+- **Point to the right control** Slide back to the frame before a menu closed. Click to add an arrow. Edit the instructions or ask Cove to translate them into English, Chinese or Japanese.
+- **Share the guide** Check the full screenshots, including areas outside your video crop. Screenly reapplies masks and scans for sensitive text. Save a PDF or a Markdown folder with PNG images.
+{: .guide-points }
+
+[Learn how to make a guide →](https://github.com/tokenfunplus/Screenly/blob/main/Documentation/Guide.md#illustrated-guides)
+{: .guide-link }
 
 ## From first take to final cut
 {: #workflow }
@@ -36,9 +59,6 @@ Screenly 0.4.0 · Apple silicon · macOS 15 or later · MIT license
 - **Export your work** Review captions, shortcuts and the final audio mix for private details. Export a single clip or prepare three versions in one batch.
 {: .steps }
 
-
-New in 0.4.0
-{: .edition }
 
 ## One edit, three platforms
 {: #platforms }
@@ -110,6 +130,8 @@ In AI Cut, choose Compare this cut. Listen to the same passage with and without 
 - **MP4** Queue H.264 or HEVC video with mixed audio and visible captions. Choose up to 60 fps and a maximum long edge of 3,840 pixels.
 - **GIF** A silent loop for an issue or a short demo. Trim to 30 seconds or less. Up to 720 pixels on the long edge at 10 fps.
 - **SRT** A separate subtitle file with timings adjusted to the edited video. Generate and review captions first.
+- **PDF** A single document with step numbers, timestamps, instructions and marked screenshots.
+- **Markdown + PNG** A README with relative image links. Move the entire folder together to keep the screenshots in place.
 {: .formats }
 
 ## How Screenly works with Cove
