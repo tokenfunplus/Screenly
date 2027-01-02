@@ -85,7 +85,30 @@ struct Workspace: View {
                 if studio.phase != .idle {
                     recording
                 } else if let editor = studio.editor {
-                    EditingRoom(studio: studio, editor: editor, cove: studio.cove).id(ObjectIdentifier(editor))
+                    Group {
+                        switch studio.tutorial {
+                        case .choice: TutorialChoice(studio: studio, editor: editor)
+                        case .video: EditingRoom(studio: studio, editor: editor, cove: studio.cove)
+                        case .illustrated: GuideRoom(studio: studio, editor: editor, cove: studio.cove)
+                        }
+                    }.id(ObjectIdentifier(editor))
+                        .overlay(alignment: .bottom) {
+                            if let url = studio.exported {
+                                HStack(spacing: 15) {
+                                    Image(systemName: "checkmark.circle.fill").foregroundStyle(.mint)
+                                    Text(L("Export complete"))
+                                    Button(L("Show in Finder")) {
+                                        NSWorkspace.shared.activateFileViewerSelecting([url])
+                                    }
+                                    Button {
+                                        studio.exported = nil
+                                    } label: {
+                                        Image(systemName: "xmark").accessibilityLabel(L("Close"))
+                                    }.buttonStyle(.plain)
+                                }.padding(12).background(.thickMaterial, in: .rect(cornerRadius: 12))
+                                    .shadow(radius: 10).padding(14)
+                            }
+                        }
                 } else {
                     RecorderView(studio: studio)
                 }
@@ -119,6 +142,8 @@ struct Workspace: View {
                 switch choice {
                 case .source: SourcePanel(studio: studio)
                 case .cove: ConnectionPanel(studio: studio, cove: studio.cove)
+                case .guideExport:
+                    if let editor = studio.editor { GuideExportPanel(studio: studio, editor: editor) }
                 case .export:
                     if let editor = studio.editor { ExportPanel(studio: studio, editor: editor) }
                 }
@@ -172,7 +197,16 @@ struct Workspace: View {
                     }
                 }
                 CoveButton(studio: studio, cove: studio.cove)
-                if studio.editor != nil {
+                if studio.editor != nil && studio.tutorial != .choice {
+                    Button {
+                        studio.selectTutorial(studio.tutorial == .video ? .illustrated : .video)
+                    } label: {
+                        if studio.tutorial == .video {
+                            Label(L("Illustrated guide"), systemImage: "doc.richtext")
+                        } else {
+                            Label(L("Video tutorial"), systemImage: "film")
+                        }
+                    }
                     Button {
                         studio.present(.export)
                     } label: {

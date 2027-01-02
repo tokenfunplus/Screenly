@@ -31,7 +31,7 @@ public actor FrameReview {
         return data as Data
     }
 
-    private static func recognize(_ image: CGImage, faces: Bool) throws -> [(CGRect, String?)] {
+    static func recognize(_ image: CGImage, faces: Bool) throws -> [(CGRect, String?)] {
         let text = VNRecognizeTextRequest()
         text.recognitionLevel = .accurate
         text.automaticallyDetectsLanguage = true

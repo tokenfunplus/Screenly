@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.5.0](https://github.com/tokenfunplus/Screenly/releases/tag/v0.5.0)
+
+- Choose a video tutorial or an illustrated guide after recording. Switch formats from the same project without losing either edit.
+- Build editable steps from clicks, markers, shortcuts and captions. Adjust screenshots and click targets, draft or translate instructions with optional Cove models, and export Markdown with PNG images or a PDF.
+- Apply video privacy masks and a fresh local sensitive-text scan to guide screenshots. Review all text and images before sharing. Older versions may discard saved guide edits when saving a project.
+
 ## [0.4.0](https://github.com/tokenfunplus/Screenly/releases/tag/v0.4.0)
 
 - Track detected text and faces across moving windows and scrolling pages. Keep hand-drawn masks fixed.

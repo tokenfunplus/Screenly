@@ -34,7 +34,7 @@ struct FileCommands: View {
         Button(strings.string("Stop Recording")) { studio.stopRecording() }
             .keyboardShortcut(".", modifiers: [.command, .shift]).disabled(!studio.recordingActive)
         Button(strings.string("Export…")) { studio.present(.export) }
-            .keyboardShortcut("e").disabled(!studio.canNavigate || studio.editor == nil)
+            .keyboardShortcut("e").disabled(!studio.canNavigate || studio.editor == nil || studio.tutorial == .choice)
     }
 }
 

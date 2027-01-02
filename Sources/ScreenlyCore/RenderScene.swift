@@ -344,7 +344,7 @@ final class RenderScene: @unchecked Sendable {
         return image
     }
 
-    private static func bitmap(_ size: CGSize, draw: (CGContext) -> Void) -> CIImage? {
+    static func bitmap(_ size: CGSize, draw: (CGContext) -> Void) -> CIImage? {
         guard
             let context = CGContext(
                 data: nil, width: Int(ceil(size.width)), height: Int(ceil(size.height)),
@@ -474,7 +474,7 @@ extension RenderScene {
         image.transformed(by: .init(translationX: x - image.extent.minX, y: y - image.extent.minY))
     }
 
-    private func annotate(_ original: CIImage, sourceTime: Double) -> CIImage {
+    func annotate(_ original: CIImage, sourceTime: Double) -> CIImage {
         let bounds = original.extent
         var image = original
         func point(_ p: CGPoint) -> CGPoint {

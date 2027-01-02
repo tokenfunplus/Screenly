@@ -8,7 +8,7 @@
 4. Use the sliders button next to **New recording** to choose resolution, frame rate, countdown and optional controls.
 5. Click **Start recording**. You can cancel the three-second countdown. Wait for the red menu bar timer before starting your demonstration.
 
-**To stop**, click the menu bar timer. Right-click or Control-click the timer for additional controls. If the timer is hidden, click Screenly in the Dock to reopen the studio. Shift-Command-Period also stops recording while Screenly is active. Wait for the editor to open before closing the app.
+**To stop**, click the menu bar timer. Right-click or Control-click the timer for additional controls. If the timer is hidden, click Screenly in the Dock to reopen the studio. Shift-Command-Period also stops recording while Screenly is active. Wait until the recording is saved before closing the app. Then choose **Video tutorial** or [**Illustrated guide**](Guide.md#illustrated-guides).
 
 ## Recording controls
 

@@ -55,7 +55,9 @@ const tourCopy = {
     "formats": [
       "Queue H.264 or HEVC video with mixed audio and visible captions. Choose up to 60 fps and a maximum long edge of 3,840 pixels.",
       "A silent loop for an issue or a short demo. Trim to 30 seconds or less. Up to 720 pixels on the long edge at 10 fps.",
-      "A separate subtitle file with timings adjusted to the edited video. Generate and review captions first."
+      "A separate subtitle file with timings adjusted to the edited video. Generate and review captions first.",
+      "A single document with step numbers, timestamps, instructions and marked screenshots.",
+      "A README with relative image links. Move the entire folder together to keep the screenshots in place."
     ],
     "cove": "How Screenly works with Cove",
     "overview": "Screenly is a standalone, open-source Mac app. You can record, import, trim, remove pauses, style and export without installing Cove or creating an account.",
@@ -80,7 +82,17 @@ const tourCopy = {
     ],
     "dataTitle": "Where your files go",
     "dataText": "Recordings stay in ~/Movies/Screenly. Unencrypted projects, history and narration are stored under ~/Library/Application Support/Screenly. Cached transcripts and waveforms live in ~/Library/Caches/Screenly. Removing the app leaves these files in place.",
-    "downloadEnd": "Download Screenly for Mac"
+    "downloadEnd": "Download Screenly for Mac",
+    "guideScreens": [
+      [
+        "Edit steps",
+        "Illustrated guide editor with instructions for three steps and a marker on the Choose window button"
+      ],
+      [
+        "After recording",
+        "Screenly offers a video tutorial or an illustrated guide after recording"
+      ]
+    ]
   },
   "zh-Hans": {
     "nav": "Cove",
@@ -137,7 +149,9 @@ const tourCopy = {
     "formats": [
       "\u53ef\u6392\u961f\u5bfc\u51fa\u5e26\u6df7\u97f3\u548c\u53ef\u89c1\u5b57\u5e55\u7684 H.264 \u6216 HEVC \u89c6\u9891\u3002\u6700\u9ad8 60 fps\uff0c\u957f\u8fb9\u6700\u591a 3,840 \u50cf\u7d20\u3002",
       "\u9002\u5408\u95ee\u9898\u53cd\u9988\u6216\u7b80\u77ed\u6f14\u793a\u7684\u65e0\u58f0\u5faa\u73af\u52a8\u56fe\u3002\u5148\u88c1\u81f3 30 \u79d2\u4ee5\u5185\uff0c\u957f\u8fb9\u6700\u591a 720 \u50cf\u7d20\uff0c\u6bcf\u79d2 10 \u5e27\u3002",
-      "\u5355\u72ec\u4fdd\u5b58\u5b57\u5e55\u6587\u4ef6\uff0c\u65f6\u95f4\u6233\u4f1a\u8ddf\u968f\u6210\u7247\u91cd\u65b0\u8ba1\u7b97\u3002\u5bfc\u51fa\u524d\u9700\u5148\u751f\u6210\u5e76\u6821\u5bf9\u5b57\u5e55\u3002"
+      "\u5355\u72ec\u4fdd\u5b58\u5b57\u5e55\u6587\u4ef6\uff0c\u65f6\u95f4\u6233\u4f1a\u8ddf\u968f\u6210\u7247\u91cd\u65b0\u8ba1\u7b97\u3002\u5bfc\u51fa\u524d\u9700\u5148\u751f\u6210\u5e76\u6821\u5bf9\u5b57\u5e55\u3002",
+      "\u5c06\u6b65\u9aa4\u7f16\u53f7\u3001\u65f6\u95f4\u6233\u3001\u64cd\u4f5c\u8bf4\u660e\u548c\u6807\u6ce8\u622a\u56fe\u653e\u5728\u4e00\u4efd\u6587\u6863\u4e2d\u3002",
+      "README \u901a\u8fc7\u76f8\u5bf9\u8def\u5f84\u5f15\u7528\u622a\u56fe\u3002\u8bf7\u8fde\u540c\u56fe\u7247\u4e00\u8d77\u79fb\u52a8\u6574\u4e2a\u6587\u4ef6\u5939\u3002"
     ],
     "cove": "Screenly \u548c Cove \u662f\u4ec0\u4e48\u5173\u7cfb\uff1f",
     "overview": "Screenly \u662f\u4e00\u6b3e\u72ec\u7acb\u7684\u5f00\u6e90 Mac \u5e94\u7528\u3002\u65e0\u9700\u5b89\u88c5 Cove \u6216\u6ce8\u518c\u8d26\u53f7\uff0c\u5c31\u80fd\u5f55\u5c4f\u3001\u5bfc\u5165\u89c6\u9891\u3001\u88c1\u526a\u3001\u79fb\u9664\u505c\u987f\u3001\u8c03\u6574\u6837\u5f0f\u548c\u5bfc\u51fa\u3002",
@@ -162,7 +176,17 @@ const tourCopy = {
     ],
     "dataTitle": "\u5f55\u5236\u6587\u4ef6\u4fdd\u5b58\u5728\u54ea\u91cc\uff1f",
     "dataText": "\u5f55\u5c4f\u4fdd\u5b58\u5728 ~/Movies/Screenly\uff0c\u672a\u52a0\u5bc6\u7684\u9879\u76ee\u3001\u5386\u53f2\u7248\u672c\u548c\u914d\u97f3\u4f4d\u4e8e ~/Library/Application Support/Screenly\uff0c\u8f6c\u5199\u548c\u6ce2\u5f62\u7f13\u5b58\u4f4d\u4e8e ~/Library/Caches/Screenly\u3002\u5378\u8f7d\u5e94\u7528\u540e\uff0c\u8fd9\u4e9b\u6587\u4ef6\u4ecd\u4f1a\u4fdd\u7559\u3002",
-    "downloadEnd": "\u4e0b\u8f7d Mac \u7248 Screenly"
+    "downloadEnd": "\u4e0b\u8f7d Mac \u7248 Screenly",
+    "guideScreens": [
+      [
+        "\u7f16\u8f91\u6b65\u9aa4",
+        "\u56fe\u6587\u6559\u7a0b\u7f16\u8f91\u5668\u4e2d\u6709\u4e09\u4e2a\u6b65\u9aa4\uff0c\u7bad\u5934\u6307\u5411\u9009\u62e9\u7a97\u53e3\u6309\u94ae"
+      ],
+      [
+        "\u5f55\u5c4f\u7ed3\u675f\u540e",
+        "\u5f55\u5c4f\u7ed3\u675f\u540e\uff0cScreenly \u63d0\u4f9b\u89c6\u9891\u6559\u7a0b\u548c\u56fe\u6587\u6559\u7a0b\u4e24\u79cd\u9009\u62e9"
+      ]
+    ]
   },
   "ja": {
     "nav": "Cove",
@@ -219,7 +243,9 @@ const tourCopy = {
     "formats": [
       "\u97f3\u58f0\u3068\u8868\u793a\u4e2d\u306e\u5b57\u5e55\u3092\u542b\u3080\u52d5\u753b\u3092 H.264 \u307e\u305f\u306f HEVC \u3067\u30ad\u30e5\u30fc\u306b\u8ffd\u52a0\u3067\u304d\u307e\u3059\u3002\u6700\u5927 60 fps\u3001\u9577\u8fba\u306f\u6700\u5927 3,840 \u30d4\u30af\u30bb\u30eb\u3067\u3059\u3002",
       "\u4e0d\u5177\u5408\u306e\u5831\u544a\u3084\u77ed\u3044\u30c7\u30e2\u306b\u4f7f\u3048\u308b\u3001\u97f3\u58f0\u306a\u3057\u306e\u30eb\u30fc\u30d7\u753b\u50cf\u3067\u3059\u300230 \u79d2\u4ee5\u5185\u306b\u30c8\u30ea\u30df\u30f3\u30b0\u3057\u307e\u3059\u3002\u9577\u8fba\u306f\u6700\u5927 720 \u30d4\u30af\u30bb\u30eb\u3001\u6bce\u79d2 10 \u30d5\u30ec\u30fc\u30e0\u3067\u3059\u3002",
-      "\u7de8\u96c6\u5f8c\u306e\u52d5\u753b\u306b\u5408\u308f\u305b\u3066\u6642\u523b\u3092\u8abf\u6574\u3057\u305f\u5b57\u5e55\u30d5\u30a1\u30a4\u30eb\u3067\u3059\u3002\u5148\u306b\u5b57\u5e55\u3092\u751f\u6210\u3057\u3066\u5185\u5bb9\u3092\u78ba\u8a8d\u3057\u3066\u304f\u3060\u3055\u3044\u3002"
+      "\u7de8\u96c6\u5f8c\u306e\u52d5\u753b\u306b\u5408\u308f\u305b\u3066\u6642\u523b\u3092\u8abf\u6574\u3057\u305f\u5b57\u5e55\u30d5\u30a1\u30a4\u30eb\u3067\u3059\u3002\u5148\u306b\u5b57\u5e55\u3092\u751f\u6210\u3057\u3066\u5185\u5bb9\u3092\u78ba\u8a8d\u3057\u3066\u304f\u3060\u3055\u3044\u3002",
+      "\u624b\u9806\u756a\u53f7\u3001\u6642\u523b\u3001\u8aac\u660e\u6587\u3001\u6ce8\u91c8\u5165\u308a\u306e\u753b\u50cf\u3092\u3072\u3068\u3064\u306e\u6587\u66f8\u306b\u307e\u3068\u3081\u307e\u3059\u3002",
+      "README \u306f\u753b\u50cf\u3092\u76f8\u5bfe\u30d1\u30b9\u3067\u53c2\u7167\u3057\u307e\u3059\u3002\u753b\u50cf\u3068\u4e00\u7dd2\u306b\u30d5\u30a9\u30eb\u30c0\u3054\u3068\u79fb\u52d5\u3057\u3066\u304f\u3060\u3055\u3044\u3002"
     ],
     "cove": "Screenly \u3068 Cove \u306e\u95a2\u4fc2",
     "overview": "Screenly \u306f\u5358\u4f53\u3067\u4f7f\u3048\u308b\u30aa\u30fc\u30d7\u30f3\u30bd\u30fc\u30b9\u306e Mac \u30a2\u30d7\u30ea\u3067\u3059\u3002Cove \u3084\u30a2\u30ab\u30a6\u30f3\u30c8\u304c\u306a\u304f\u3066\u3082\u3001\u53ce\u9332\u3001\u52d5\u753b\u306e\u8aad\u307f\u8fbc\u307f\u3001\u30c8\u30ea\u30df\u30f3\u30b0\u3001\u7121\u97f3\u30ab\u30c3\u30c8\u3001\u88c5\u98fe\u3001\u66f8\u304d\u51fa\u3057\u304c\u3067\u304d\u307e\u3059\u3002",
@@ -244,7 +270,17 @@ const tourCopy = {
     ],
     "dataTitle": "\u30d5\u30a1\u30a4\u30eb\u306e\u4fdd\u5b58\u5834\u6240",
     "dataText": "\u53ce\u9332\u3057\u305f\u52d5\u753b\u306f ~/Movies/Screenly \u306b\u3001\u6697\u53f7\u5316\u3055\u308c\u3066\u3044\u306a\u3044\u30d7\u30ed\u30b8\u30a7\u30af\u30c8\u3001\u5c65\u6b74\u3001\u30ca\u30ec\u30fc\u30b7\u30e7\u30f3\u306f ~/Library/Application Support/Screenly \u306b\u4fdd\u5b58\u3055\u308c\u307e\u3059\u3002\u6587\u5b57\u8d77\u3053\u3057\u3084\u6ce2\u5f62\u306e\u30ad\u30e3\u30c3\u30b7\u30e5\u306f ~/Library/Caches/Screenly \u306b\u6b8b\u308a\u307e\u3059\u3002\u30a2\u30d7\u30ea\u3092\u524a\u9664\u3057\u3066\u3082\u3053\u308c\u3089\u306e\u30d5\u30a1\u30a4\u30eb\u306f\u6b8b\u308a\u307e\u3059\u3002",
-    "downloadEnd": "Mac \u7248 Screenly \u3092\u5165\u624b"
+    "downloadEnd": "Mac \u7248 Screenly \u3092\u5165\u624b",
+    "guideScreens": [
+      [
+        "\u624b\u9806\u3092\u7de8\u96c6",
+        "3 \u3064\u306e\u624b\u9806\u3068\u30a6\u30a4\u30f3\u30c9\u30a6\u9078\u629e\u30dc\u30bf\u30f3\u3092\u6307\u3059\u77e2\u5370\u304c\u8868\u793a\u3055\u308c\u305f\u30ac\u30a4\u30c9\u7de8\u96c6\u753b\u9762"
+      ],
+      [
+        "\u53ce\u9332\u5f8c\u306e\u753b\u9762",
+        "\u53ce\u9332\u5f8c\u306b\u52d5\u753b\u3068\u753b\u50cf\u4ed8\u304d\u30ac\u30a4\u30c9\u3092\u9078\u629e\u3059\u308b\u753b\u9762"
+      ]
+    ]
   }
 };
 
@@ -271,6 +307,22 @@ function showTour(locale) {
   put(".site-nav .cove-link", t.nav);
   put(".connection strong", t.lead);
   put(".connection a", t.more);
+  const guideTabs = all(".guide-tabs a");
+  const guideImage = find(".guide-art img");
+  const guideLink = find(".guide-art a");
+  const suffix = locale === "en" ? "" : "-" + locale;
+  function showGuide(index) {
+    guideTabs.forEach((tab, i) => tab.setAttribute("aria-pressed", String(i === index)));
+    guideImage.alt = t.guideScreens[index][1];
+    guideImage.src = guideLink.href = guideTabs[index].href;
+  }
+  guideTabs.forEach((tab, i) => {
+    tab.textContent = t.guideScreens[i][0];
+    tab.href = tab.href.replace(".png", suffix + ".png");
+    bind(tab, () => showGuide(i));
+  });
+  showGuide(0);
+
   put("#tour", t.tour);
   const controls = all(".tour-tabs a");
   const image = find(".tour-image img");

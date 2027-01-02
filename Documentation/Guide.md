@@ -1,8 +1,8 @@
 # Screenly user guide
 
-[Installation](../README.md#installation) · [Record](#record) · [Edit and export](#edit-and-export) · [Use Cove](#use-cove) · [Local data](#local-data)
+[Installation](../README.md#installation) · [Record](#record) · [Illustrated guides](#illustrated-guides) · [Edit and export](#edit-and-export) · [Use Cove](#use-cove) · [Local data](#local-data)
 
-Explore the [Studio tools](Studio.md), [recording controls](Recording.md) and [rendering options](Rendering.md) in Screenly 0.4.0.
+Explore the [Studio tools](Studio.md), [recording controls](Recording.md) and [rendering options](Rendering.md) in Screenly 0.5.0.
 
 ## Language
 
@@ -14,6 +14,19 @@ Use the globe in the toolbar for System, English, Simplified Chinese or Japanese
 2. Check the preview still. Refresh it after changing the target. Choose **System audio** and **Microphone** independently. The microphone is off by default. Audio can contain sound from outside the visible region. Make sure everyone involved agrees to being recorded.
 3. Click **Start recording**. Click the timer in the menu bar to stop. If it is hidden, click Screenly in the Dock and use **Stop recording**, or press Shift-Command-Period with Screenly active.
 4. The original H.264 movie stays in `~/Movies/Screenly`. Recording defaults to 30 fps. Studio can also target 60 fps and lets you set the maximum long edge up to 3840 pixels. Screenly excludes its own windows when capturing a display.
+
+## Illustrated guides
+
+When you stop recording, choose what to make. **Video tutorial** opens the timeline described below. **Illustrated guide** creates a draft with a screenshot for each step. The toolbar switches between both views. Imported and reopened movies start in the video editor, where the same guide button is available.
+
+1. Keep **Cursor effects** enabled to capture click targets. For an important moment without a click, add a recording marker or split the timeline. Screenly suggests up to 40 steps using retained clicks, markers, splits and visible Command shortcuts. It uses visible captions when there are no recorded actions, then samples the edited timeline if there are no captions. A marker can use the last visible caption that ended up to two seconds earlier in the same retained segment. A local text scan can identify the button under a click. No model is required.
+2. Edit the title, choose a step and write its instruction. Move the screenshot slider to pick a different frame. Click the picture to set a ring and arrow, or choose **Remove marker**. Use the arrows to reorder steps and the plus button to insert one. Changes save with the project. Undo also works after regenerating the draft.
+3. **Guide AI** can write instructions from the protected screenshots with a connected Cove vision model. With a writing model alone it can rewrite the existing text. **Translate guide** uses a writing model to replace the title and visible instructions in English, Simplified Chinese or Japanese. Export the first language before translating. Check the result against each picture.
+4. **Export** (Command-E) saves a new folder containing a README and relative PNG images, or one PDF with embedded screenshots. Choose the parent folder. Existing exports are preserved. Step timestamps follow edited time, including speed changes.
+
+Cuts hide steps at removed times. Restore the cut to show them again. Other edits do not automatically rewrite existing instructions. **Regenerate steps** replaces the entire draft, including hidden steps. For an updated picture, adjust just that step instead.
+
+Screenshots use the full recorded picture and recorded annotations, without video-only crops, zoom, camera overlays or captions. The preview and exporter reapply the current masks and blur sensitive text found by local OCR. Enter extra private terms for the current session only. Sensitive text in the title or instructions can block export until edited. Review all images, including edges outside the video crop, and add solid masks in the video editor if needed. Automated detection can miss private details. Project files store guide text and source locations, not screenshots.
 
 ## Edit and export
 

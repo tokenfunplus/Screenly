@@ -1,6 +1,6 @@
 # Screenly Studio
 
-This guide covers Screenly 0.4.0. The application runs on Apple silicon with macOS 15 or later. Word timing requires macOS 26 and an installed speech language. Make a copy of a project you need to reopen in an older version. Older builds can discard unfamiliar edit settings on save.
+This guide covers Screenly 0.5.0. The application runs on Apple silicon with macOS 15 or later. Word timing requires macOS 26 and an installed speech language. Make a copy of a project you need to reopen in an older version. Older builds can discard unfamiliar edit settings on save.
 
 ## Set up local models
 
